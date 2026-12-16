@@ -51,6 +51,26 @@ def test_chosen_rows_add_up_to_the_total():
     out = model.report(TERRACE, 50_000, "money", ["insulation", "windows", "solar", "battery"], TODAY)
     rows = sum(r["bill_saving_mid"] for r in out["rows"] if r["chosen"])
     assert rows == pytest.approx(out["totals"]["bill_saving"][model.MID])
+    for name in ("energy_saving", "carbon_saving"):
+        rows = sum(r[name] for r in out["rows"] if r["chosen"])
+        assert rows == pytest.approx(out["totals"][name][model.MID])
+
+
+def test_energy_saved_matches_the_bill_on_a_gas_home():
+    out = model.totals(TERRACE, {"insulation"}, PRICES)
+    assert out["energy_saving"][model.MID] * PRICES.gas == pytest.approx(out["bill_saving"][model.MID])
+
+
+def test_solar_energy_counts_only_what_the_home_uses():
+    used = model.totals(SEMI, {"solar"}, PRICES)["energy_saving"][model.MID]
+    assert used == pytest.approx(a.SOLAR_KWH[model.MID] * a.SOLAR_USED_AT_HOME[model.MID])
+
+
+def test_tree_comparison_uses_the_published_figure():
+    out = model.report(TERRACE, 15_000, "money", None, TODAY)
+    assert out["trees"] == round(out["totals"]["carbon_saving"][model.MID] / 21)
+    assert any(note["name"] == "Tree comparison" and note["url"] for note in out["method"])
+    assert model.report(TERRACE, 15_000, "money", [], TODAY)["trees"] == 0
 
 
 @pytest.mark.parametrize("home", SAMPLES.values(), ids=SAMPLES)

@@ -450,6 +450,11 @@ button.link {
   margin-top: 12px;
 }
 
+#savings {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+
 .stat,
 .detail {
   padding: 16px 18px;
@@ -669,6 +674,10 @@ table + .hint {
   margin-block: 20px;
 }
 
+.details.four {
+  grid-template-columns: repeat(4, 1fr);
+}
+
 .value {
   font-size: 21px;
   font-weight: 600;
@@ -744,19 +753,212 @@ dt {
   margin-top: 4px;
 }
 
-.applications {
+h3 {
+  margin: 28px 0 8px;
+  color: var(--olive);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.warning {
+  margin-top: 12px;
+  padding: 12px 16px;
+  background: #fff4d6;
+  border-radius: 8px;
+}
+
+/* Maps */
+
+.nearby {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 24px;
+  margin-top: 16px;
+}
+
+.drawn-map {
+  display: block;
+  width: 100%;
+  background: #dfe9c8;
+  border-radius: 12px;
+}
+
+.road {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 26;
+}
+
+.building {
+  fill: #cbd3b0;
+  stroke: #dfe9c8;
+  stroke-width: 2;
+}
+
+.drawn-map text {
+  fill: var(--text);
+  font: 700 17px 'DM Sans', system-ui, sans-serif;
+  text-anchor: middle;
+}
+
+.drawn-map .street {
+  fill: var(--muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.marker {
+  cursor: pointer;
+}
+
+.hit {
+  fill: transparent;
+}
+
+.dot {
+  stroke: #fff;
+  stroke-width: 2.5;
+}
+
+.marker:hover .dot,
+.marker.chosen .dot {
+  stroke: var(--olive);
+  stroke-width: 4;
+}
+
+.marker.chosen .dot {
+  r: 19px;
+}
+
+.home circle {
+  fill: var(--olive);
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.home path {
+  fill: #fff;
+}
+
+.key,
+.key span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.key {
+  gap: 6px 18px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.key svg {
+  width: 22px;
+  margin-right: 2px;
+}
+
+.chip {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  color: #1c1c14;
+  font-size: 14px;
+  line-height: 22px;
+  text-align: center;
+}
+
+.key .chip:first-of-type {
+  margin-left: 4px;
+}
+
+.picked-application {
   margin-top: 14px;
+  padding: 14px 16px;
+  background: var(--tint);
+  border-radius: 8px;
+}
+
+.picked-application .title {
+  font-weight: 700;
+}
+
+.nearby ul {
   padding: 0;
   list-style: none;
 }
 
-.applications li {
-  padding-block: 12px;
-  border-top: 1px solid var(--line);
+.nearby li button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: auto;
+  min-height: 48px;
+  padding: 7px 10px;
+  background: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
 }
 
-.applications .hint {
+.nearby li button:hover,
+.nearby li [aria-pressed='true'] {
+  background: var(--tint);
+}
+
+.nearby li .hint {
   display: block;
+}
+
+.map-offer {
+  margin-top: 24px;
+}
+
+.map-offer > .hint {
+  margin-top: 8px;
+}
+
+.street-map {
+  position: relative;
+  height: 360px;
+  overflow: hidden;
+  background: var(--ground);
+  border-radius: 12px;
+}
+
+.layer {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+.layer > * {
+  position: absolute;
+  max-width: none;
+  overflow: visible;
+}
+
+.outline {
+  fill: rgb(61 74 34 / 20%);
+  fill-rule: evenodd;
+  stroke: var(--olive);
+  stroke-width: 2.5;
+}
+
+.credit {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 2px 8px;
+  background: rgb(255 255 255 / 90%);
+  font-size: 13px;
 }
 
 #street > .hint {
@@ -780,7 +982,8 @@ h1:focus {
 }
 
 @media (max-width: 1100px) {
-  .tiles {
+  .tiles,
+  .details.four {
     grid-template-columns: 1fr 1fr;
   }
 
@@ -788,8 +991,13 @@ h1:focus {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .top {
+    row-gap: 12px;
+  }
+
   .top figure {
     order: 1;
+    margin-top: 8px;
   }
 }
 
@@ -907,6 +1115,28 @@ h1:focus {
   .details,
   .details.two {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .details.four {
+    grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+    gap: 8px;
+  }
+
+  .four .detail {
+    padding: 12px;
+  }
+
+  .nearby {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .drawn-map .street {
+    font-size: 17px;
+  }
+
+  .street-map {
+    height: 300px;
   }
 
   .panel {

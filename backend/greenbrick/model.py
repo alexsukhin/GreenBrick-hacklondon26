@@ -20,6 +20,7 @@ ORDER = list(a.UPGRADES)
 class Outcome:
     bill: float  # £ a year, for heating, hot water and solar only
     carbon: float  # kg a year
+    energy: float  # kWh of gas and electricity bought a year, for the same things
     sap_cost: float  # £ a year at SAP prices, for the rating
 
 
@@ -66,8 +67,9 @@ def run(home: Home, chosen: set[str], case: int, prices: a.Prices) -> Outcome:
         unit, sap_unit, co2, standing = prices.electricity, a.SAP_ELECTRICITY, a.CO2_ELECTRICITY, 0.0
         efficiency = 1.0
 
-    bill = real_heat / efficiency * unit
-    carbon = real_heat / efficiency * co2
+    energy = real_heat / efficiency
+    bill = energy * unit
+    carbon = energy * co2
     sap_cost = heat / efficiency * sap_unit + standing
 
     if "solar" in chosen:
@@ -75,8 +77,9 @@ def run(home: Home, chosen: set[str], case: int, prices: a.Prices) -> Outcome:
         used = (a.SOLAR_USED_WITH_BATTERY if "battery" in chosen else a.SOLAR_USED_AT_HOME)[case]
         bill -= made * (used * prices.electricity + (1 - used) * a.EXPORT_PRICE[case])
         carbon -= made * a.CO2_ELECTRICITY
+        energy -= made * used
         sap_cost -= made * (used * a.SAP_ELECTRICITY + (1 - used) * a.SAP_EXPORT)
-    return Outcome(bill, carbon, sap_cost)
+    return Outcome(bill, carbon, energy, sap_cost)
 
 
 def rating_after(home: Home, chosen: set[str], case: int, prices: a.Prices) -> float:
@@ -91,11 +94,12 @@ def totals(home: Home, chosen: set[str], prices: a.Prices) -> dict:
     items = [a.UPGRADES[k] for k in ORDER if k in chosen]
     upkeep = sum(u.upkeep for u in items)
     cost = [sum(u.cost[c] for u in items) for c in (LOW, MID, HIGH)]
-    bills, carbon = [], []
+    bills, carbon, energy = [], [], []
     for case in (LOW, MID, HIGH):
         before, after = run(home, set(), case, prices), run(home, chosen, case, prices)
         bills.append(before.bill - after.bill)
         carbon.append(before.carbon - after.carbon)
+        energy.append(before.energy - after.energy)
     # Anything that wears out inside the period is bought again in proportion.
     owned = [sum(u.cost[c] * max(1, a.YEARS / u.life) for u in items) for c in (LOW, MID, HIGH)]
     net = [(bills[c] - upkeep) * a.YEARS - owned[HIGH - c] for c in (LOW, MID, HIGH)]
@@ -104,6 +108,7 @@ def totals(home: Home, chosen: set[str], prices: a.Prices) -> dict:
         "cost": cost,
         "bill_saving": sorted(bills),
         "carbon_saving": sorted(carbon),
+        "energy_saving": sorted(energy),
         "net": sorted(net),
         "net_mid": net[MID],
         "payback_years": cost[MID] / yearly if cost[MID] and yearly > 0 else None,
@@ -177,6 +182,8 @@ def report(home: Home, budget: float, goal: str, chosen: list[str] | None, today
             row["bill_saving"] = sorted(
                 t1["bill_saving"][c] - t0["bill_saving"][c] for c in (LOW, MID, HIGH))
             row["bill_saving_mid"] = t1["bill_saving"][MID] - t0["bill_saving"][MID]
+            row["energy_saving"] = t1["energy_saving"][MID] - t0["energy_saving"][MID]
+            row["carbon_saving"] = t1["carbon_saving"][MID] - t0["carbon_saving"][MID]
             row["net"] = t1["net_mid"] - t0["net_mid"]
             if key in picked:
                 so_far = so_far | {key}
@@ -188,6 +195,7 @@ def report(home: Home, budget: float, goal: str, chosen: list[str] | None, today
         scores = [float(start_score)] * 3
     new_band = band(scores[MID])
     summary = totals(home, picked, prices)
+    now = run(home, set(), MID, prices)
     return {
         "goal": goal,
         "is_best": picked == best,
@@ -195,6 +203,9 @@ def report(home: Home, budget: float, goal: str, chosen: list[str] | None, today
         "best": [k for k in ORDER if k in best],
         "rows": rows,
         "totals": summary,
+        "now": {"energy": now.energy, "carbon": now.carbon},
+        "trees": max(0, round(summary["carbon_saving"][MID] / a.TREE_KG)),
+        "budget": budget,
         "over_budget": max(0, summary["cost"][MID] - budget),
         "rating": {
             "now": home.band, "after": new_band, "after_low": band(scores[LOW]), "after_high": band(scores[HIGH]),

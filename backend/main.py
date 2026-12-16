@@ -119,7 +119,9 @@ async def example_planning(key: str) -> dict:
     if key not in SAMPLES:
         raise HTTPException(404, "There is no example home with that name.")
     planning = SamplePlanning()
-    return {"sample": planning.sample, "applications": await planning.nearby(None, {"example": key})}
+    found = await planning.nearby(None, {"example": key})
+    return {"sample": planning.sample, "applications": found, "upgrades": area.evidence(found),
+            **planning.streets(key)}
 
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent.parent / "frontend", html=True), name="frontend")

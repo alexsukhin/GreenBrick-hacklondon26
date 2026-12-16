@@ -1,7 +1,7 @@
 # GreenBrick
 
 Tells you which home energy upgrades pay for themselves, for a home and a budget. It compares eight
-of them by cost, yearly saving and energy rating, and shows where each number comes from.
+of them by cost, yearly saving, energy, carbon and energy rating, and shows where each number comes from.
 
 ![GreenBrick comparing upgrades for an example 1890s terrace](docs/screenshot.png)
 
@@ -23,9 +23,13 @@ Open http://localhost:5103. Everything can be tried with no keys.
 These parts are made up, and the page labels them where they appear:
 
 - the three example homes
-- the planning applications near those homes, from `backend/greenbrick/sample_planning.json`
+- the planning applications near those homes, from `backend/greenbrick/sample_planning.json`. The map,
+  feasibility, approved examples and approval times all come from these
 - the homes at `ZZ1 1ZZ`, which is not a real postcode, from `backend/greenbrick/sample_certificates.json`
 
+![Made-up planning applications on a drawn map](docs/map.png)
+
+The map for the examples is a drawing of invented streets, so nothing made up appears on a real map.
 Sample data is never mixed with real results. The sample homes go away once a certificate token is
 set, and your own home never shows sample planning applications.
 
@@ -67,8 +71,9 @@ FastAPI serves both the API and a plain JavaScript page, so there is one thing t
 - `backend/greenbrick/model.py`: heat demand, savings and the search for the best set
 - `backend/greenbrick/rating.py`: the SAP 10.2 energy rating formula
 - `backend/greenbrick/certificates.py`: the energy certificate service
-- `backend/greenbrick/area.py`: conservation areas, sale prices and planning
+- `backend/greenbrick/area.py`: conservation areas and their rules, sale prices and planning
 - `backend/greenbrick/samples.py`: the sample homes, and stand-ins for the two optional services
+- `frontend/maps.js`: the drawn map for the examples, and the street map for a real postcode
 - `frontend/house.js`: the drawn houses. Click a part to add or remove that upgrade
 
 ## Decisions
@@ -79,6 +84,10 @@ FastAPI serves both the API and a plain JavaScript page, so there is one thing t
 - **Missing data stays missing.** If a certificate has no floor area or rating, you are asked for it.
   You pick your own address from the list, and a neighbour's certificate is never used.
 - **Costs and savings are ranges.** Real ones vary a lot. Figures we estimated ourselves say so.
+- **The street map waits to be asked.** Nothing is requested from OpenStreetMap until someone presses
+  “Show on a map”. If it does not load, the same facts are already listed above it.
+- **No examples is not a low score.** Feasibility is high with three or more approved applications
+  nearby and medium with one or two. With none, the page says so and gives no score.
 - **It can say no.** If nothing in the budget pays back within 20 years, that is the answer.
 
 It is a guide, not a survey or financial advice.
@@ -91,4 +100,6 @@ Alex rewrote the calculations and rebuilt the pages on the original design in De
 
 Uses data from postcodes.io, planning.data.gov.uk and HM Land Registry, which contain public sector
 information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+The street map is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the
+Open Database Licence. Its tile server is for light use, so a busy copy of this app needs its own.
 The typefaces are Lora and DM Sans, both under the SIL Open Font Licence. Copies are in `frontend/fonts`.

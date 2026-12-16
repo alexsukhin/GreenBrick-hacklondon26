@@ -55,7 +55,11 @@ class SamplePlanning:
         self._data = _load("sample_planning.json")
 
     async def nearby(self, client: None, place: dict) -> list[dict] | None:
-        return related(self._data.get(place["example"], []))
+        return related(self._data[place["example"]]["applications"])
+
+    def streets(self, example: str) -> dict:
+        """The invented streets, and where the example home is on them."""
+        return {key: self._data[example][key] for key in ("streets", "home")}
 
 _solid = "Cavity walls, so this does not apply"
 

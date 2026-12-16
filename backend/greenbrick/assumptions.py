@@ -20,6 +20,8 @@ SOLAR_COSTS = "https://www.gov.uk/government/statistics/solar-pv-cost-data"
 BATTERY_COSTS = "https://www.gov.uk/government/statistics/mcs-certified-domestic-battery-installation-statistics"
 CATAPULT = "https://esc-production-2021.s3.eu-west-2.amazonaws.com/wp-content/uploads/2024/12/18083511/EoH-Project-Summary-Report.pdf"
 NATIONWIDE = "https://www.nationwide.co.uk/media/hpi/reports/energy-efficiency-ratings-have-limited-impact-on-owner-occupied-house-prices-despite-increased-interest-in-going-green"
+VIESSMANN = "https://www.viessmann.co.uk/en/heating-advice/boilers/how-much-co2-does-tree-absorb.html"
+RENTED = "https://www.gov.uk/government/consultations/improving-the-energy-performance-of-privately-rented-homes-2025-update"
 EPC_ACCURACY = "https://assets.publishing.service.gov.uk/media/6a0d8ffeb1dfdb3c06e90632/EPC-accuracy-report.pdf"
 
 
@@ -123,13 +125,18 @@ UPGRADES = {
     ]
 }
 
+TREE_KG = 21  # carbon dioxide one fully grown tree takes in each year
+
 METHOD = [
     ("Energy prices", "Ofgem price cap, average direct debit rates. Standing charges are left out.", OFGEM, "published"),
     ("Energy rating", "SAP 10.2 rating formula and fuel prices. A real assessor measures far more than this.", SAP, "published"),
     ("Carbon", "SAP 10.2, table 12: gas 0.210 and electricity 0.136 kg per kWh.", SAP, "published"),
+    ("Tree comparison", "About 21 kg of carbon dioxide a year for one fully grown tree, from Viessmann, a heating company. Young trees take in far less, so this is only a rough comparison.", VIESSMANN, "published"),
+    ("Energy saved", "The gas and electricity you would no longer buy for heating and hot water, plus solar power used at home.", None, "assumption"),
     ("Heat pump performance", "2.78 units of heat per unit of electricity, the median of 428 homes in a government trial.", CATAPULT, "published"),
     ("Heat pump grant", "£7,500 in England and Wales, if the home qualifies.", BUS, "published"),
     ("Home value", "A or B is worth 1.6% more than D, F or G 1.4% less, C and E about the same.", NATIONWIDE, "published"),
+    ("Rating C in rented homes", "Privately rented homes in England and Wales must meet a standard equivalent to C by 1 October 2030.", RENTED, "published"),
     ("Real energy use", "Homes use less than certificates predict: 8% less in C, 19% in D, 35% in E and 49% in F and G.", EPC_ACCURACY, "published"),
     ("Heat saved by insulation and windows", "From your certificate where it gives a figure. Otherwise a figure for a typical home.", None, "assumption"),
     ("Solar power", "3,200 kWh a year. 35% is used at home, or 65% with a battery. The rest is sold at 12p per kWh.", None, "assumption"),

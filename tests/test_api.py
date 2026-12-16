@@ -95,8 +95,13 @@ def test_other_postcodes_never_get_sample_homes(web):
 def test_examples_have_labelled_sample_planning(web):
     for sample in web.get("/api/start").json()["samples"]:
         found = web.get(f"/api/examples/{sample['key']}/planning").json()
-        assert found["sample"] is True and len(found["applications"]) == 3
+        assert found["sample"] is True and len(found["applications"]) == 8
         assert all(a["reference"].startswith("SAMPLE/") for a in found["applications"])
+        assert all(any(street in a["address"] for street in found["streets"]) for a in found["applications"])
+        # Made-up applications must never carry a real position.
+        assert not any("latitude" in a or "longitude" in a for a in found["applications"])
+        places = [tuple(a["plot"]) for a in found["applications"]] + [tuple(found["home"])]
+        assert len(set(places)) == len(places)
     assert web.get("/api/examples/own/planning").status_code == 404
 
 
@@ -142,3 +147,63 @@ def test_errors_do_not_leak(web, monkeypatch):
 def test_failed_area_lookups_are_unknown():
     out = asyncio.run(area.describe("A0 0AA", transport=httpx.MockTransport(lambda r: httpx.Response(500))))
     assert out["sales"] is None and out["conservation_area"] is None
+
+
+def application(proposal, applied="2026-01-01", decided="2026-02-20", decision="Approved"):
+    return {"planning_reference": "T/1", "proposal": proposal, "application_date": applied,
+            "decided_date": decided, "normalised_decision": decision}
+
+
+@pytest.mark.parametrize("proposal, upgrades", [
+    ("Loft conversion with two front dormer windows", ["loft_conversion"]),
+    ("Outside wall insulation with a render finish", ["cladding"]),
+    ("Solar panels, and battery storage in the garage", ["solar", "battery"]),
+    ("Replacement double glazing", ["windows"]),
+    ("EV charging point", ["ev_charger"]),
+])
+def test_applications_are_matched_to_upgrades(proposal, upgrades):
+    assert area.related([application(proposal)])[0]["upgrades"] == upgrades
+
+
+def test_only_approved_and_relevant_applications_count():
+    rows = [application("Solar panels", decision="Refused"), application("New garden wall"), {"proposal": None}]
+    assert area.related(rows) == []
+
+
+def test_evidence_counts_approvals_and_averages_days():
+    rows = [application("Solar panels", decided="2026-02-10"), application("Solar panels", decided="2026-02-20"),
+            application("Solar panels", decided=None), application("Heat pump")]
+    found = area.evidence(area.related(rows))
+    assert found["solar"] == {"approved": 3, "average_days": 45, "feasibility": "High"}
+    assert found["heat_pump"]["feasibility"] == "Medium"
+    # Nothing found is not the same as unlikely.
+    assert found["windows"] == {"approved": 0, "average_days": None, "feasibility": None}
+
+
+def places(country, entities):
+    def handler(request):
+        if request.url.host == "api.postcodes.io":
+            return httpx.Response(200, json={"result": {"latitude": 51.5, "longitude": -0.1, "country": country}})
+        if request.url.host == "www.planning.data.gov.uk":
+            return httpx.Response(200, json={"entities": entities})
+        return httpx.Response(500)
+    return httpx.MockTransport(handler)
+
+
+def test_conservation_area_brings_its_outline_and_rules():
+    shape = "MULTIPOLYGON (((-0.1 51.5, -0.2 51.5, -0.2 51.6, -0.1 51.5), (-0.15 51.5, -0.16 51.5, -0.15 51.5)))"
+    out = asyncio.run(area.describe("A0 0AA", transport=places("England", [{"name": "Old Town", "geometry": shape}])))
+    assert out["conservation_area"]["name"] == "Old Town"
+    assert [len(ring) for ring in out["conservation_area"]["outline"]] == [4, 3]
+    assert {"solar", "windows", "cladding"} <= {rule["key"] for rule in out["rules"]}
+    assert all(rule["url"].startswith("https://") for rule in out["rules"])
+
+
+def test_no_rules_outside_a_conservation_area():
+    out = asyncio.run(area.describe("A0 0AA", transport=places("England", [])))
+    assert out["conservation_area"]["inside"] is False and out["rules"] == []
+
+
+def test_conservation_areas_are_unknown_outside_england():
+    out = asyncio.run(area.describe("A0 0AA", transport=places("Scotland", [])))
+    assert out["conservation_area"] is None and out["place"]["country"] == "Scotland"

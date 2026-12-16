@@ -1,44 +1,44 @@
 {
-  "terrace": [
-    {
-      "planning_reference": "SAMPLE/26/0101",
-      "proposal": "4 Made-up Terrace: replace single-glazed front windows with double-glazed timber sash windows."
-    },
-    {
-      "planning_reference": "SAMPLE/26/0102",
-      "proposal": "17 Made-up Terrace: rear dormer and loft conversion with two rooflights."
-    },
-    {
-      "planning_reference": "SAMPLE/25/0103",
-      "proposal": "9 Invention Row: outside wall insulation with a render finish to the rear wall only."
-    }
-  ],
-  "semi": [
-    {
-      "planning_reference": "SAMPLE/26/0201",
-      "proposal": "12 Pretend Avenue: air source heat pump at the side of the house."
-    },
-    {
-      "planning_reference": "SAMPLE/26/0202",
-      "proposal": "31 Pretend Avenue: solar panels on the front roof slope."
-    },
-    {
-      "planning_reference": "SAMPLE/25/0203",
-      "proposal": "8 Imaginary Drive: hip-to-gable loft conversion with a rear dormer."
-    }
-  ],
-  "bungalow": [
-    {
-      "planning_reference": "SAMPLE/26/0301",
-      "proposal": "2 Example Close: air source heat pump to replace electric storage heaters."
-    },
-    {
-      "planning_reference": "SAMPLE/26/0302",
-      "proposal": "15 Example Close: solar panels and battery storage in the garage."
-    },
-    {
-      "planning_reference": "SAMPLE/25/0303",
-      "proposal": "6 Notional Way: loft conversion with two front dormer windows."
-    }
-  ]
+  "terrace": {
+    "streets": ["Made-up Terrace", "Invention Row"],
+    "home": [0, 1, 2],
+    "applications": [
+      {"planning_reference": "SAMPLE/26/0101", "address": "4 Made-up Terrace", "proposal": "Replace single-glazed front windows with double-glazed timber sash windows.", "normalised_decision": "Approved", "application_date": "2026-03-02", "decided_date": "2026-04-24", "current_energy_rating": "D", "plot": [0, 0, 1]},
+      {"planning_reference": "SAMPLE/26/0102", "address": "17 Made-up Terrace", "proposal": "Rear dormer and loft conversion with two rooflights.", "normalised_decision": "Approved", "application_date": "2026-01-12", "decided_date": "2026-03-13", "current_energy_rating": "C", "plot": [0, 1, 4]},
+      {"planning_reference": "SAMPLE/25/0103", "address": "9 Invention Row", "proposal": "Outside wall insulation with a render finish to the rear wall only.", "normalised_decision": "Approved", "application_date": "2025-09-01", "decided_date": "2025-11-07", "current_energy_rating": "C", "plot": [1, 0, 1]},
+      {"planning_reference": "SAMPLE/25/0104", "address": "11 Made-up Terrace", "proposal": "New double-glazed windows to the front and rear.", "normalised_decision": "Approved", "application_date": "2025-06-16", "decided_date": "2025-08-08", "current_energy_rating": "D", "plot": [0, 0, 4]},
+      {"planning_reference": "SAMPLE/25/0105", "address": "22 Invention Row", "proposal": "Slim double glazing in the existing sash frames.", "normalised_decision": "Approved", "application_date": "2025-04-07", "decided_date": "2025-06-06", "current_energy_rating": "E", "plot": [1, 1, 3]},
+      {"planning_reference": "SAMPLE/25/0106", "address": "3 Invention Row", "proposal": "Solar panels on the rear roof slope.", "normalised_decision": "Approved", "application_date": "2025-10-20", "decided_date": "2025-12-08", "current_energy_rating": "B", "plot": [1, 1, 0]},
+      {"planning_reference": "SAMPLE/26/0107", "address": "14 Invention Row", "proposal": "Air source heat pump in the back garden.", "normalised_decision": "Approved", "application_date": "2026-05-11", "decided_date": "2026-07-03", "current_energy_rating": "B", "plot": [1, 0, 4]},
+      {"planning_reference": "SAMPLE/24/0108", "address": "2 Made-up Terrace", "proposal": "Loft conversion with a rear dormer.", "normalised_decision": "Approved", "application_date": "2024-11-04", "decided_date": "2025-01-06", "current_energy_rating": "F", "plot": [0, 1, 0]}
+    ]
+  },
+  "semi": {
+    "streets": ["Pretend Avenue", "Imaginary Drive"],
+    "home": [1, 0, 3],
+    "applications": [
+      {"planning_reference": "SAMPLE/26/0201", "address": "12 Pretend Avenue", "proposal": "Air source heat pump at the side of the house.", "normalised_decision": "Approved", "application_date": "2026-02-09", "decided_date": "2026-04-02", "current_energy_rating": "C", "plot": [0, 0, 2]},
+      {"planning_reference": "SAMPLE/26/0202", "address": "31 Pretend Avenue", "proposal": "Solar panels on the front roof slope.", "normalised_decision": "Approved", "application_date": "2026-04-13", "decided_date": "2026-05-29", "current_energy_rating": "B", "plot": [0, 1, 5]},
+      {"planning_reference": "SAMPLE/25/0203", "address": "8 Imaginary Drive", "proposal": "Hip-to-gable loft conversion with a rear dormer.", "normalised_decision": "Approved", "application_date": "2025-08-04", "decided_date": "2025-10-03", "current_energy_rating": "D", "plot": [1, 0, 1]},
+      {"planning_reference": "SAMPLE/25/0204", "address": "5 Pretend Avenue", "proposal": "Air source heat pump behind the garage.", "normalised_decision": "Approved", "application_date": "2025-11-10", "decided_date": "2026-01-09", "current_energy_rating": "B", "plot": [0, 1, 0]},
+      {"planning_reference": "SAMPLE/25/0205", "address": "19 Imaginary Drive", "proposal": "Air source heat pump and a new hot water cylinder.", "normalised_decision": "Approved", "application_date": "2025-03-17", "decided_date": "2025-05-09", "current_energy_rating": "C", "plot": [1, 1, 4]},
+      {"planning_reference": "SAMPLE/25/0206", "address": "24 Pretend Avenue", "proposal": "Solar panels on a flat garage roof.", "normalised_decision": "Approved", "application_date": "2025-05-12", "decided_date": "2025-06-30", "current_energy_rating": "C", "plot": [0, 0, 4]},
+      {"planning_reference": "SAMPLE/24/0207", "address": "2 Imaginary Drive", "proposal": "Loft conversion with rooflights and a side dormer.", "normalised_decision": "Approved", "application_date": "2024-09-16", "decided_date": "2024-11-15", "current_energy_rating": "E", "plot": [1, 1, 1]},
+      {"planning_reference": "SAMPLE/26/0208", "address": "15 Imaginary Drive", "proposal": "Car charger on a post next to the drive.", "normalised_decision": "Approved", "application_date": "2026-06-08", "decided_date": "2026-07-20", "current_energy_rating": "D", "plot": [1, 0, 5]}
+    ]
+  },
+  "bungalow": {
+    "streets": ["Example Close", "Notional Way"],
+    "home": [0, 0, 2],
+    "applications": [
+      {"planning_reference": "SAMPLE/26/0301", "address": "2 Example Close", "proposal": "Air source heat pump to replace electric storage heaters.", "normalised_decision": "Approved", "application_date": "2026-03-16", "decided_date": "2026-05-08", "current_energy_rating": "C", "plot": [0, 0, 0]},
+      {"planning_reference": "SAMPLE/26/0302", "address": "15 Example Close", "proposal": "Solar panels, and battery storage in the garage.", "normalised_decision": "Approved", "application_date": "2026-01-19", "decided_date": "2026-03-06", "current_energy_rating": "B", "plot": [0, 1, 4]},
+      {"planning_reference": "SAMPLE/25/0303", "address": "6 Notional Way", "proposal": "Loft conversion with two front dormer windows.", "normalised_decision": "Approved", "application_date": "2025-07-07", "decided_date": "2025-09-12", "current_energy_rating": "D", "plot": [1, 0, 1]},
+      {"planning_reference": "SAMPLE/25/0304", "address": "11 Notional Way", "proposal": "Solar panels on the rear roof slope.", "normalised_decision": "Approved", "application_date": "2025-10-06", "decided_date": "2025-11-21", "current_energy_rating": "C", "plot": [1, 1, 2]},
+      {"planning_reference": "SAMPLE/25/0305", "address": "9 Example Close", "proposal": "Solar panels on an outbuilding.", "normalised_decision": "Approved", "application_date": "2025-02-10", "decided_date": "2025-03-28", "current_energy_rating": "E", "plot": [0, 0, 5]},
+      {"planning_reference": "SAMPLE/25/0306", "address": "20 Notional Way", "proposal": "Air source heat pump at the rear.", "normalised_decision": "Approved", "application_date": "2025-04-28", "decided_date": "2025-06-27", "current_energy_rating": "D", "plot": [1, 0, 4]},
+      {"planning_reference": "SAMPLE/24/0307", "address": "4 Example Close", "proposal": "Loft conversion with a rear dormer.", "normalised_decision": "Approved", "application_date": "2024-10-14", "decided_date": "2024-12-13", "current_energy_rating": "F", "plot": [0, 1, 1]},
+      {"planning_reference": "SAMPLE/26/0308", "address": "17 Notional Way", "proposal": "New triple-glazed windows to the front.", "normalised_decision": "Approved", "application_date": "2026-05-18", "decided_date": "2026-07-10", "current_energy_rating": "C", "plot": [1, 1, 5]}
+    ]
+  }
 }

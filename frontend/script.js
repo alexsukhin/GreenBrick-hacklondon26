@@ -1,4 +1,5 @@
 import { drawHouse } from './house.js';
+import { drawnMap, homeKey, streetMap } from './maps.js';
 
 const $ = (id) => document.getElementById(id);
 const form = $('form');
@@ -9,8 +10,9 @@ const UPGRADES = {
   heat_pump: 'Heat pump', loft_conversion: 'Loft conversion', cladding: 'Outside wall insulation', ev_charger: 'Car charger',
 };
 
+// nearby is the example's made-up planning data. around is the last real postcode checked.
 // home and chosen are what the report on screen is about. chosen is null for our own suggestion.
-const state = { samples: [], samplePostcode: null, planningOn: false, certificate: null, home: null, kind: 'terrace', chosen: null, report: null, tab: null };
+const state = { samples: [], samplePostcode: null, planningOn: false, certificate: null, home: null, kind: 'terrace', chosen: null, report: null, tab: null, nearby: null, around: null };
 let latest = 0;
 
 // Text always goes in as text, never as HTML, so nothing from an outside service can run.
@@ -60,6 +62,12 @@ function effect(saving) {
 function range([low, , high], step) {
   const [from, to] = [pounds(low, step), pounds(high, step)];
   return from === to ? null : el('span', { class: 'range' }, `${from} to ${to}`);
+}
+
+// Small amounts are rounded to nothing, since the estimate is not that exact.
+function amount(value, unit, step = 10) {
+  const rounded = Math.round(value / step) * step;
+  return rounded === 0 ? 'None' : `${rounded < 0 ? '−' : ''}${Math.abs(rounded).toLocaleString('en-GB')} ${unit}`;
 }
 
 const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
@@ -160,7 +168,8 @@ function showSummary(data) {
   $('summary').replaceChildren(...[
     el('p', { class: 'lead' }, title),
     el('p', {}, detail),
-    data.over_budget ? el('p', { class: 'error' }, 'This is over your budget.') : null,
+    data.over_budget ? el('p', { class: 'error' }, `This is ${pounds(data.over_budget, 50)} over your ${pounds(data.budget, 1)} budget.`)
+      : cost[1] ? el('p', { class: 'hint' }, `Within your ${pounds(data.budget, 1)} budget.`) : null,
     data.is_best || data.nothing_fits ? null
       : el('button', { type: 'button', class: 'link', onclick: () => replan(null) }, 'Go back to our suggestion'),
   ].filter(Boolean));
@@ -173,6 +182,11 @@ function showSummary(data) {
     stat('Yearly saving', pounds(middle, 10), low === high ? 'On energy bills' : `${pounds(low, 10)} to ${pounds(high, 10)}`),
     stat('Pays back in', pays ? `${Math.round(payback)} years` : '–', pays || !cost[1] ? 'From bill savings' : `Not within ${data.years} years`),
     stat('Energy rating', now === after ? now : `${now} to ${after}`, now === after ? 'Stays the same' : 'Our estimate'),
+  );
+  $('savings').replaceChildren(
+    stat('Energy saved', amount(data.totals.energy_saving[1], 'kWh'), 'Gas and electricity, a year'),
+    stat('Carbon saved', amount(data.totals.carbon_saving[1], 'kg'), data.trees
+      ? `A year, roughly what ${data.trees === 1 ? 'one grown tree takes' : `${data.trees} grown trees take`} in` : 'Carbon dioxide a year'),
   );
 }
 
@@ -219,11 +233,41 @@ function showImprovements(data) {
       el('div', { class: 'panel-top' }, el('h2', {}, row.name),
         row.done ? null : el('button', { type: 'button', class: row.chosen ? 'quiet' : null, onclick: () => toggle(row.key) }, row.chosen ? 'Remove from plan' : 'Add to plan')),
       el('p', {}, row.done ? `${row.done}.` : row.note, row.stated ? ' The heat it saves comes from your certificate.' : null),
-      row.done ? null : el('div', { class: 'details' },
+      row.done ? null : el('div', { class: 'details four' },
         detail('Cost', pounds(row.cost[1], 50), range(row.cost, 50)),
         detail('Yearly saving', pounds(row.bill_saving_mid, 10), range(row.bill_saving, 10)),
-        detail('After 20 years', pounds(row.net, 100), 'Savings minus all costs')),
-      row.done ? null : el('p', { class: 'hint' }, 'Cost from ', row.source_url ? el('a', { href: row.source_url }, row.source) : row.source, `.${estimate(row.cost_kind)}`)));
+        detail('After 20 years', pounds(row.net, 100), 'Savings minus all costs'),
+        detail('Energy saved', amount(row.energy_saving, 'kWh'), `A year. Carbon dioxide saved: ${amount(row.carbon_saving, 'kg').toLowerCase()}`)),
+      row.done ? null : el('p', { class: 'hint' }, 'Cost from ', row.source_url ? el('a', { href: row.source_url }, row.source) : row.source, `.${estimate(row.cost_kind)}`),
+      ...(row.done ? [] : planningFor(row))));
+}
+
+// Approved applications like this one near the example, or what we know about a real postcode.
+function planningFor(row) {
+  const goTo = (text) => el('button', { type: 'button', class: 'link', onclick: () => open('streetSection') }, text);
+  if (!state.nearby) {
+    const { postcode, rules = [], conservation_area: area } = state.around ?? {};
+    const rule = rules.find((r) => r.key === row.key);
+    return [
+      el('h3', {}, 'Planning'),
+      state.home.origin === 'example' ? el('p', { class: 'hint' }, 'The sample applications did not load.')
+        : el('p', {}, 'Planning applications are not available for this home.'),
+      rule ? el('p', { class: 'warning' }, `${postcode} is in a conservation area${area.name ? ` (${area.name})` : ''}. ${rule.text} `, el('a', { href: rule.url }, 'Read the rule')) : null,
+      state.home.origin === 'example' || postcode ? null : goTo('Check your postcode for a conservation area'),
+    ].filter(Boolean);
+  }
+  const { approved, average_days: days, feasibility } = state.nearby.upgrades[row.key];
+  const title = el('h3', {}, 'Planning nearby ', sampleTag());
+  if (!approved) return [title, el('p', {}, 'No approved examples near this home. That does not mean it would be refused.')];
+  return [title,
+    el('div', { class: 'details' },
+      detail('Feasibility', feasibility, approved >= 3 ? 'Three or more were approved' : 'Fewer than three were approved'),
+      detail('Approved examples', approved, 'Near the example home'),
+      detail('Average approval time', `${days} days`, 'From application to decision')),
+    el('button', { type: 'button', class: 'link', onclick: () => {
+      state.pick(state.nearby.applications.findIndex((a) => a.upgrades.includes(row.key)));
+      open('streetSection');
+    } }, approved === 1 ? 'See it on the map' : 'See them on the map')];
 }
 
 const COLOURS = { A: '#00a06b', B: '#19b459', C: '#8dce46', D: '#ffd500', E: '#fcaa65', F: '#ef8023', G: '#f0705f' };
@@ -236,14 +280,17 @@ function showRating(data) {
     const label = band === now ? 'Now' : band === after ? 'After' : '';
     return el('li', { class: label ? 'marked' : '' }, letter, label);
   });
-  const carbon = Math.round(data.totals.carbon_saving[1] / 10) * 10;
+  const { energy_saving: energy, carbon_saving: carbon } = data.totals;
+  const spread = ([from, , to], unit) => (to - from < 10 ? '' : `Could be ${amount(from, unit)} to ${amount(to, unit)}. `);
   const value = data.value_change;
   $('ratingSection').replaceChildren(
     el('h1', {}, now === after ? `Energy rating stays at ${now}` : `Energy rating goes from ${now} to ${after}`),
     el('ul', { class: 'scale' }, bands),
     el('p', { class: 'hint' }, `Estimated with the official formula. ${low === high ? '' : `It could land anywhere from ${low} to ${high}.`}`),
     el('div', { class: 'details two' },
-      detail('Carbon dioxide', carbon > 0 ? `${carbon.toLocaleString('en-GB')} kg less a year` : 'No cut', 'From heating, hot water and solar panels.'),
+      detail('Energy saved', `${amount(energy[1], 'kWh')}${energy[1] > 5 ? ' a year' : ''}`, `${spread(energy, 'kWh')}Heating and hot water use about ${amount(data.now.energy, 'kWh', 100)} now.`),
+      detail('Carbon dioxide saved', `${amount(carbon[1], 'kg')}${carbon[1] > 5 ? ' a year' : ''}`, `${spread(carbon, 'kg')}Heating and hot water make about ${amount(data.now.carbon, 'kg', 100)} now.`),
+      detail('Rating C', 'ABC'.includes(after) ? (after === now ? 'Already reached' : 'Reached') : 'Not reached', 'Privately rented homes in England and Wales must meet a standard like C by 1 October 2030.'),
       detail('Home value', value == null ? 'Not worked out' : value > 0 ? `About ${pounds(value, 100)} more` : 'Little change',
         value == null ? 'Add your home’s value in the form to see this.' : 'Based on average sale prices by rating. Not counted in the savings.')),
   );
@@ -255,21 +302,58 @@ const sampleTag = () => el('span', { class: 'sample' }, 'Sample data');
 async function showNearby(example) {
   const box = $('nearby');
   const title = (...extra) => el('h2', {}, 'Planning applications nearby', ...extra);
+  state.nearby = null;
+  state.example = example;
   if (!example) {
     box.replaceChildren(title(), el('p', {}, state.planningOn
       ? 'Check your postcode below to see them.' : 'Planning data is not available for this home.'));
     return;
   }
   box.replaceChildren(title(), el('p', { class: 'hint' }, 'Loading…'));
+  let found;
   try {
-    const { applications } = await api(`/api/examples/${encodeURIComponent(example)}/planning`);
-    box.replaceChildren(
-      title(' ', sampleTag()),
-      el('p', { class: 'hint' }, 'These are made up for the example home, to show what approved applications look like.'),
-      el('ul', { class: 'applications' }, applications.map((a) => el('li', {}, el('span', { class: 'hint' }, a.reference), a.proposal))));
+    found = await api(`/api/examples/${encodeURIComponent(example)}/planning`);
   } catch (error) {
-    box.replaceChildren(title(), el('p', { class: 'error' }, error.message));
+    if (state.example === example) box.replaceChildren(title(), el('p', { class: 'error' }, error.message));
+    return;
   }
+  if (state.example !== example) return;
+
+  const picked = el('div', { class: 'picked-application', role: 'status' });
+  const { map, mark } = drawnMap(found, example, COLOURS, (index) => state.pick(index));
+  const letter = (band) => {
+    const chip = el('b', { class: 'chip' }, band);
+    chip.style.background = COLOURS[band];
+    return chip;
+  };
+  const rows = found.applications.map((a, index) => el('button', { type: 'button', onclick: () => {
+    state.pick(index);
+    picked.scrollIntoView({ block: 'nearest' });
+  } },
+    letter(a.rating), el('span', {}, a.address, el('span', { class: 'hint' }, list(a.upgrades.map((key) => UPGRADES[key]))))));
+  state.pick = (index) => {
+    const a = found.applications[index];
+    mark(index);
+    rows.forEach((row, i) => row.setAttribute('aria-pressed', i === index));
+    picked.replaceChildren(
+      el('p', { class: 'title' }, a.address),
+      el('p', {}, a.proposal),
+      el('p', { class: 'hint' }, `Approved in ${a.days} days, on ${day(a.decided)}. Energy rating ${a.rating}. Reference ${a.reference}.`));
+  };
+  box.replaceChildren(
+    title(' ', sampleTag()),
+    el('p', { class: 'hint' }, 'The streets and applications are made up for the example home. Pick one to see its details.'),
+    el('div', { class: 'nearby' },
+      el('div', {},
+        map,
+        el('div', { class: 'key' },
+          el('span', {}, homeKey(), 'Example home'),
+          el('span', {}, 'Energy rating', ...'ABCDEFG'.split('').map(letter))),
+        picked),
+      el('ul', {}, rows.map((row) => el('li', {}, row)))));
+  state.pick(0);
+  state.nearby = found;
+  if (state.report && !$('improvementsSection').hidden) showImprovements(state.report);
 }
 
 function showSources({ method: notes, rows, prices, checked, years }) {
@@ -286,7 +370,8 @@ function showSources({ method: notes, rows, prices, checked, years }) {
     el('h2', {}, 'What is made up ', sampleTag()),
     el('p', {}, 'The three example homes and the planning applications near them are made up. ',
       state.samplePostcode && `So are the homes at ${state.samplePostcode}, which is not a real postcode. `,
-      'Sample data is always labelled and never mixed with real results.'),
+      'Sample data is always labelled and never mixed with real results. ',
+      'Feasibility is high with three or more approved examples nearby and medium with one or two.'),
     el('h2', {}, 'Upgrade costs'),
     el('dl', {}, rows.flatMap((row) => item(row.name, `${row.source}.`, row.source_url, row.cost_kind))),
   );
@@ -437,14 +522,18 @@ $('try-sample').addEventListener('click', () => {
 $('street').addEventListener('submit', async (event) => {
   event.preventDefault();
   const result = $('street-result');
+  const more = $('street-more');
+  state.around = null;
+  more.replaceChildren();
   result.replaceChildren(el('p', { class: 'hint' }, 'Checking…'));
   try {
     const around = await api(`/api/area?postcode=${encodeURIComponent($('street-postcode').value)}`);
-    const { conservation_area: area, sales, planning } = around;
+    state.around = around;
+    const { postcode, place, conservation_area: area, sales, planning, rules } = around;
     const failed = ['Could not check', 'The service did not answer. Try again later.'];
     const found = [
-      detail('Conservation area', ...(!area ? failed
-        : area.inside ? [area.name ?? 'Yes', 'Ask the council before changing walls, windows or the roof.']
+      detail('Conservation area', ...(place && place.country !== 'England' ? ['Not available', 'This data covers England only.'] : !area ? failed
+        : area.inside ? [area.name ?? 'Yes', 'Some upgrades need permission here.']
           : ['None found', 'Some councils have not published theirs, so check with yours.'])),
       detail('Recent sales', ...(!sales ? failed
         : sales.count ? [pounds(sales.median, 1000), `Middle price of the last ${sales.count === 1 ? 'sale' : `${sales.count} sales`}, ${sales.oldest} to ${sales.newest}.`]
@@ -452,12 +541,42 @@ $('street').addEventListener('submit', async (event) => {
     ];
     found.push(detail('Planning applications', ...(!around.planning_on ? ['Not available', 'This needs a planning data service, which is not connected here.']
       : !planning ? failed
-        : planning.length ? [`${planning.length} similar`, planning.map((p) => p.proposal).join('; ')] : ['None found', 'No similar approvals within 500 m.'])));
+        : planning.length ? [`${planning.length} similar`, planning.slice(0, 6).map((p) => p.proposal).join('; ')] : ['None found', 'No similar approvals within 500 m.'])));
     result.replaceChildren(...found);
+    if (rules.length) {
+      more.append(el('h3', {}, 'What needs care in a conservation area'),
+        el('dl', {}, rules.flatMap((rule) => [el('dt', {}, UPGRADES[rule.key]), el('dd', {}, `${rule.text} `, el('a', { href: rule.url }, 'Read the rule'))])));
+    }
+    if (place) more.append(mapOffer(postcode, place, area?.outline ?? []));
+    if (state.report) showImprovements(state.report);
   } catch (error) {
     result.replaceChildren(el('p', { class: 'error' }, error.message));
   }
 });
+
+// Nothing is asked of OpenStreetMap until the button is pressed.
+function mapOffer(postcode, place, outline) {
+  const box = el('div', { class: 'street-map' });
+  const status = el('p', { class: 'hint', role: 'status' }, 'The map comes from OpenStreetMap.');
+  const button = el('button', { type: 'button', class: 'quiet', onclick: async () => {
+    button.disabled = true;
+    box.hidden = false;
+    status.textContent = 'Loading the map…';
+    try {
+      await streetMap(box, place, outline);
+      button.hidden = true;
+      status.textContent = `The marker is the middle of ${postcode}.${outline.length ? ' The shaded part is the conservation area.' : ''}`;
+    } catch {
+      box.replaceChildren();
+      box.hidden = true;
+      button.disabled = false;
+      button.textContent = 'Try the map again';
+      status.textContent = 'The map did not load. Everything we found is listed above.';
+    }
+  } }, 'Show on a map');
+  box.hidden = true;
+  return el('div', { class: 'map-offer' }, button, box, status);
+}
 
 // Start
 

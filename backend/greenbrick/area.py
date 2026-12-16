@@ -20,10 +20,17 @@ async def locate(client: httpx.AsyncClient, postcode: str) -> dict | None:
     try:
         response = await client.get(f"https://api.postcodes.io/postcodes/{postcode.replace(' ', '')}")
         result = response.raise_for_status().json()["result"]
-        return {"latitude": result["latitude"], "longitude": result["longitude"]}
+        return {"latitude": result["latitude"], "longitude": result["longitude"],
+                "country": result.get("country")}
     except FAILURES:
         log.warning("postcode lookup failed")
         return None
+
+
+def outline(shape: str) -> list[list[list[float]]]:
+    """The rings of a POLYGON or MULTIPOLYGON, each a list of [longitude, latitude]."""
+    return [[[round(float(n), 5) for n in pair.split()] for pair in ring.split(",")]
+            for ring in re.findall(r"\(([^()]+)\)", shape)]
 
 
 async def conservation_area(client: httpx.AsyncClient, place: dict) -> dict | None:
@@ -32,7 +39,9 @@ async def conservation_area(client: httpx.AsyncClient, place: dict) -> dict | No
             "dataset": "conservation-area", "latitude": place["latitude"],
             "longitude": place["longitude"], "limit": 1})
         found = response.raise_for_status().json()["entities"]
-        return {"inside": bool(found), "name": found[0].get("name") if found else None}
+        if not found:
+            return {"inside": False, "name": None, "outline": []}
+        return {"inside": True, "name": found[0].get("name"), "outline": outline(found[0].get("geometry") or "")}
     except FAILURES:
         log.warning("conservation area lookup failed")
         return None
@@ -61,15 +70,65 @@ async def recent_sales(client: httpx.AsyncClient, postcode: str) -> dict | None:
         return None
 
 
-UPGRADE_WORDS = re.compile(
-    r"\b(insulation|cladding|windows?|glazing|heat pumps?|ashp|gshp|solar|photovoltaics?|pv|"
-    r"loft conversion|dormer|battery storage|ev charg\w+)\b", re.I)
+UPGRADE_WORDS = {key: re.compile(words, re.I) for key, words in {
+    "insulation": r"\b(loft|roof) insulation\b",
+    "cladding": r"\bcladding\b|\b(outside|external|solid) wall insulation\b",
+    "windows": r"(?<!dormer )\bwindows?\b|\bglazing\b",
+    "heat_pump": r"\b(heat pumps?|ashp|gshp)\b",
+    "solar": r"\b(solar|photovoltaics?|pv)\b",
+    "battery": r"\bbattery\b",
+    "loft_conversion": r"\bloft conversion\b|\bdormers?\b",
+    "ev_charger": r"\b(ev|car|electric vehicle) charg\w+",
+}.items()}
+
+
+def decision_days(row: dict) -> int | None:
+    try:
+        return (date.fromisoformat(row["decided_date"][:10]) - date.fromisoformat(row["application_date"][:10])).days
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def related(rows: list[dict]) -> list[dict]:
-    """The first few applications that mention one of our upgrades."""
-    return [{"reference": r.get("planning_reference"), "proposal": r["proposal"][:200]}
-            for r in rows if UPGRADE_WORDS.search(r.get("proposal") or "")][:6]
+    """The approved applications that mention one of our upgrades."""
+    found = []
+    for row in rows:
+        proposal = row.get("proposal") or ""
+        upgrades = [key for key, words in UPGRADE_WORDS.items() if words.search(proposal)]
+        if upgrades and row.get("normalised_decision", "Approved") == "Approved":
+            found.append({"reference": row.get("planning_reference"), "proposal": proposal[:200],
+                          "upgrades": upgrades, "decided": row.get("decided_date"), "days": decision_days(row),
+                          "rating": row.get("current_energy_rating"), "address": row.get("address"),
+                          "plot": row.get("plot")})
+    return found
+
+
+def evidence(applications: list[dict]) -> dict[str, dict]:
+    """What approved applications say about each upgrade. None found is not a refusal, so it gets no score."""
+    out = {}
+    for key in UPGRADE_WORDS:
+        same = [a for a in applications if key in a["upgrades"]]
+        days = [a["days"] for a in same if a["days"] is not None]
+        out[key] = {"approved": len(same), "average_days": round(statistics.mean(days)) if days else None,
+                    "feasibility": "High" if len(same) >= 3 else "Medium" if same else None}
+    return out
+
+
+GUIDE = ("https://www.gov.uk/government/publications/permitted-development-rights-for-householders-technical-guidance/"
+         "permitted-development-rights-for-householders-technical-guidance")
+PORTAL = "https://www.planningportal.co.uk/permission/common-projects/"
+
+# What changes in a conservation area in England. The other upgrades have no special rule we could find.
+CONSERVATION_RULES = {
+    "cladding": ("Cladding or rendering the outside needs planning permission.", GUIDE),
+    "windows": ("There may be extra limits on new windows, so ask the council first.",
+                PORTAL + "doors-and-windows/planning-permission/"),
+    "heat_pump": ("Without permission, it cannot go on a wall or roof facing a road, or nearer the road than the house.",
+                  PORTAL + "heat-pumps/planning-permission-air-source-heat-pump/"),
+    "solar": ("Without permission, panels cannot go on a wall facing a road.",
+              PORTAL + "solar-panels/planning-permission-solar-equipment-mounted-on-a-house-or-a-block-of-flats-or-on-a-building"),
+    "loft_conversion": ("Extending the roof, for example with a dormer, needs planning permission.", GUIDE),
+}
 
 
 class PlanningClient:
@@ -110,8 +169,13 @@ async def describe(postcode: str, planning: PlanningClient | None = None,
         async def skip():
             return None
 
+        # The conservation area data covers England only, so elsewhere "none" would be wrong.
+        covered = place and place["country"] == "England"
         conservation, nearby = await asyncio.gather(
-            conservation_area(client, place) if place else skip(),
+            conservation_area(client, place) if covered else skip(),
             planning.nearby(client, place) if place and planning else skip())
-    return {"postcode": postcode, "sales": sales, "conservation_area": conservation,
+    inside = conservation and conservation["inside"]
+    return {"postcode": postcode, "place": place, "sales": sales, "conservation_area": conservation,
+            "rules": [{"key": k, "text": text, "url": url} for k, (text, url) in CONSERVATION_RULES.items()]
+            if inside else [],
             "planning": nearby, "planning_on": planning is not None}
