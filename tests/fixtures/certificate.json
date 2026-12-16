@@ -1,0 +1,10 @@
+{"data": {
+  "uprn": 2, "address_line_1": "1 Some Street", "post_town": "Whitbury", "postcode": "A0 0AA",
+  "assessment_type": "RdSAP", "schema_type": "RdSAP-Schema-21.0.1", "dwelling_type": "Mid-terrace house",
+  "total_floor_area": 55, "registration_date": "2025-04-04",
+  "energy_rating_current": 50, "current_energy_efficiency_band": "E", "multiple_glazed_proportion": 100,
+  "main_heating": [{"description": {"value": "Boiler and radiators, mains gas", "language": "1"}}],
+  "walls": [{"description": {"value": "Solid brick, as built, no insulation (assumed)", "language": "1"}}],
+  "roofs": [{"description": {"value": "Pitched, 25 mm loft insulation", "language": "1"}}],
+  "renewable_heat_incentive": {"water_heating": 2285, "impact_of_loft_insulation": -2114, "impact_of_cavity_insulation": -122, "impact_of_solid_wall_insulation": -3560, "space_heating_existing_dwelling": 13120}
+}}
