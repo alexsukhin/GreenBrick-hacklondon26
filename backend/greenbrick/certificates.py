@@ -13,12 +13,16 @@ from .home import Home
 
 BASE_URL = "https://api.get-energy-performance-data.communities.gov.uk"
 
+LOOKS = (("bungalow", "bungalow"), ("terrace", "terrace"), ("detached", "semi"))
+
 
 class LookupFailed(Exception):
     """The service could not answer. The message is safe to show to a visitor."""
 
 
 class CertificateClient:
+    sample = False
+
     def __init__(self, token: str, transport: httpx.AsyncBaseTransport | None = None):
         self._client = httpx.AsyncClient(
             base_url=BASE_URL, timeout=8, transport=transport,
@@ -121,4 +125,5 @@ def to_home(data: dict) -> Home:
         score=data.get("energy_rating_current"), floor_area=area, heating=heating,
         space_heat=heat.get("space_heating_existing_dwelling"), water_heat=heat.get("water_heating"),
         heat_savings=savings, already_done=done, certificate_date=data.get("registration_date"),
+        looks_like=next((name for word, name in LOOKS if word in kind), None),
     )

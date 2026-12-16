@@ -10,7 +10,7 @@ const UPGRADES = {
 };
 
 // home and chosen are what the report on screen is about. chosen is null for our own suggestion.
-const state = { samples: [], certificate: null, home: null, kind: 'terrace', chosen: null, report: null, tab: null };
+const state = { samples: [], samplePostcode: null, planningOn: false, certificate: null, home: null, kind: 'terrace', chosen: null, report: null, tab: null };
 let latest = 0;
 
 // Text always goes in as text, never as HTML, so nothing from an outside service can run.
@@ -249,6 +249,29 @@ function showRating(data) {
   );
 }
 
+const sampleTag = () => el('span', { class: 'sample' }, 'Sample data');
+
+// Planning near the home in the report. Only the examples have any, and it is made up.
+async function showNearby(example) {
+  const box = $('nearby');
+  const title = (...extra) => el('h2', {}, 'Planning applications nearby', ...extra);
+  if (!example) {
+    box.replaceChildren(title(), el('p', {}, state.planningOn
+      ? 'Check your postcode below to see them.' : 'Planning data is not available for this home.'));
+    return;
+  }
+  box.replaceChildren(title(), el('p', { class: 'hint' }, 'Loading…'));
+  try {
+    const { applications } = await api(`/api/examples/${encodeURIComponent(example)}/planning`);
+    box.replaceChildren(
+      title(' ', sampleTag()),
+      el('p', { class: 'hint' }, 'These are made up for the example home, to show what approved applications look like.'),
+      el('ul', { class: 'applications' }, applications.map((a) => el('li', {}, el('span', { class: 'hint' }, a.reference), a.proposal))));
+  } catch (error) {
+    box.replaceChildren(title(), el('p', { class: 'error' }, error.message));
+  }
+}
+
 function showSources({ method: notes, rows, prices, checked, years }) {
   const item = (name, text, url, kind) => [el('dt', {}, url ? el('a', { href: url }, name) : name), el('dd', {}, `${text}${estimate(kind)}`)];
   $('sourcesSection').replaceChildren(
@@ -260,6 +283,10 @@ function showSources({ method: notes, rows, prices, checked, years }) {
     el('p', { class: 'hint' }, `We assume these prices stay the same for ${years} years.`),
     el('h2', {}, 'Method'),
     el('dl', {}, notes.flatMap((note) => item(note.name, note.text, note.url, note.kind))),
+    el('h2', {}, 'What is made up ', sampleTag()),
+    el('p', {}, 'The three example homes and the planning applications near them are made up. ',
+      state.samplePostcode && `So are the homes at ${state.samplePostcode}, which is not a real postcode. `,
+      'Sample data is always labelled and never mixed with real results.'),
     el('h2', {}, 'Upgrade costs'),
     el('dl', {}, rows.flatMap((row) => item(row.name, `${row.source}.`, row.source_url, row.cost_kind))),
   );
@@ -349,11 +376,13 @@ form.addEventListener('submit', async (event) => {
     const wanted = [...$('wanted').querySelectorAll('input:checked')].map((box) => box.value);
     state.chosen = wanted.length ? wanted : null;
     state.tab = null;
+    showNearby(isOwn() ? null : sample().key);
     draw();
     await update();
-    const { label, certificate_date: date, floor_area: size } = state.home;
-    $('which').textContent = !isOwn() ? `Example: ${label}, ${sample().detail}`
+    const { label, certificate_date: date, floor_area: size, origin } = state.home;
+    const about = origin === 'sample' ? `Made-up home: ${label}` : !isOwn() ? `Example: ${label}, ${sample().detail}`
       : date ? `${label}, certificate from ${day(date)}` : `Your home, ${size} m²`;
+    $('which').replaceChildren(...(origin === 'sample' || origin === 'example' ? [sampleTag(), ' '] : []), about);
     $('resultsNav').hidden = false;
     open('overviewSection');
     $('overviewSection').querySelector('h1').focus({ preventScroll: true });
@@ -367,15 +396,17 @@ form.addEventListener('submit', async (event) => {
 
 $('find').addEventListener('click', async () => {
   const status = $('lookup-status');
-  $('address').hidden = $('address-label').hidden = true;
+  $('addresses').hidden = true;
+  state.certificate = null;
   status.textContent = 'Looking…';
   try {
-    const rows = await api(`/api/certificates?postcode=${encodeURIComponent($('postcode').value)}`);
-    status.textContent = rows.length ? '' : 'No certificates at that postcode. Enter your details below.';
+    const { homes: rows, sample: made } = await api(`/api/certificates?postcode=${encodeURIComponent($('postcode').value)}`);
+    status.textContent = !rows.length ? 'No certificates at that postcode. Enter your details below.' : made ? 'These homes are made up.' : '';
+    $('address-sample').hidden = !made;
     if (!rows.length) return;
     $('address').replaceChildren(el('option', { value: '' }, 'Choose your address'),
       ...rows.map((row) => el('option', { value: row.number }, `${row.address} (${row.band ?? 'no rating'}, ${row.date.slice(0, 4)})`)));
-    $('address').hidden = $('address-label').hidden = false;
+    $('addresses').hidden = false;
   } catch (error) {
     status.textContent = error.message;
   }
@@ -388,10 +419,17 @@ $('address').addEventListener('change', async () => {
     $('band').value = state.certificate.band;
     $('area').value = state.certificate.floor_area;
     $('heating').value = state.certificate.heating;
-    $('lookup-status').textContent = 'Filled in from the certificate. Change anything that is out of date.';
+    if (state.certificate.looks_like) $('kind').value = state.certificate.looks_like;
+    $('lookup-status').textContent = state.certificate.origin === 'sample' ? 'Filled in from a made-up certificate.'
+      : 'Filled in from the certificate. Change anything that is out of date.';
   } catch (error) {
     $('lookup-status').textContent = error.message;
   }
+});
+
+$('try-sample').addEventListener('click', () => {
+  $('postcode').value = state.samplePostcode;
+  $('find').click();
 });
 
 // Local area
@@ -412,10 +450,9 @@ $('street').addEventListener('submit', async (event) => {
         : sales.count ? [pounds(sales.median, 1000), `Middle price of the last ${sales.count === 1 ? 'sale' : `${sales.count} sales`}, ${sales.oldest} to ${sales.newest}.`]
           : ['None on record', 'No sales are recorded at this postcode.'])),
     ];
-    if (around.planning_on) {
-      found.push(detail('Approved nearby', ...(!planning ? failed
+    found.push(detail('Planning applications', ...(!around.planning_on ? ['Not available', 'This needs a planning data service, which is not connected here.']
+      : !planning ? failed
         : planning.length ? [`${planning.length} similar`, planning.map((p) => p.proposal).join('; ')] : ['None found', 'No similar approvals within 500 m.'])));
-    }
     result.replaceChildren(...found);
   } catch (error) {
     result.replaceChildren(el('p', { class: 'error' }, error.message));
@@ -431,8 +468,10 @@ $('wanted').append(...Object.entries(UPGRADES).map(([key, name]) => tile('checkb
 try {
   const start = await api('/api/start');
   state.samples = start.samples;
-  $('lookup').hidden = !start.certificate_lookup;
-  $('no-lookup').hidden = start.certificate_lookup;
+  state.samplePostcode = start.sample_postcode;
+  state.planningOn = start.planning_on;
+  $('no-lookup').hidden = !start.sample_postcode;
+  $('try-sample').textContent = `try the sample postcode ${start.sample_postcode}`;
   $('homes').replaceChildren(
     ...start.samples.map((s, i) => tile('radio', 'home', s.key, s.home.label, 'Example', i === 0)),
     tile('radio', 'home', 'own', 'Your own home', 'Enter its details'));

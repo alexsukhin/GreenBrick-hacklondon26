@@ -72,11 +72,55 @@ def test_certificate_without_the_basics_is_refused():
 
 def test_works_with_no_keys(web):
     start = web.get("/api/start").json()
-    assert start["certificate_lookup"] is False
     for sample in start["samples"]:
         assert web.post("/api/report", json={"home": sample["home"], "budget": 10_000}).status_code == 200
-    assert web.get("/api/certificates", params={"postcode": "A0 0AA"}).status_code == 503
-    assert main.app.state.planning is None
+    assert main.app.state.certificates.sample and main.app.state.planning is None
+
+
+def test_sample_postcode_goes_from_address_to_report(web):
+    postcode = web.get("/api/start").json()["sample_postcode"]
+    found = web.get("/api/certificates", params={"postcode": postcode}).json()
+    assert found["sample"] is True and len(found["homes"]) == 3
+    for row in found["homes"]:
+        home = web.get(f"/api/certificates/{row['number']}").json()
+        assert home["origin"] == "sample" and home["label"].endswith(postcode)
+        assert web.post("/api/report", json={"home": home, "budget": 10_000}).status_code == 200
+
+
+def test_other_postcodes_never_get_sample_homes(web):
+    response = web.get("/api/certificates", params={"postcode": "SW1A 1AA"})
+    assert response.status_code == 503 and "enter your details" in response.json()["detail"]
+
+
+def test_examples_have_labelled_sample_planning(web):
+    for sample in web.get("/api/start").json()["samples"]:
+        found = web.get(f"/api/examples/{sample['key']}/planning").json()
+        assert found["sample"] is True and len(found["applications"]) == 3
+        assert all(a["reference"].startswith("SAMPLE/") for a in found["applications"])
+    assert web.get("/api/examples/own/planning").status_code == 404
+
+
+def test_real_postcodes_never_get_sample_planning():
+    out = asyncio.run(area.describe("A0 0AA", transport=httpx.MockTransport(lambda r: httpx.Response(500))))
+    assert out["planning"] is None and out["planning_on"] is False
+
+
+def test_sample_postcode_is_never_sent_to_real_services(web, monkeypatch):
+    monkeypatch.setattr(main.area, "describe", None)
+    assert web.get("/api/area", params={"postcode": "ZZ1 1ZZ"}).status_code == 422
+
+
+def test_a_token_turns_the_sample_homes_off(monkeypatch):
+    monkeypatch.setenv("EPC_API_TOKEN", "not-a-real-token")
+    with TestClient(main.app) as client:
+        assert client.get("/api/start").json()["sample_postcode"] is None
+        assert main.app.state.certificates.sample is False
+
+
+def test_page_labels_sample_data():
+    page = Path(main.__file__).parent.parent / "frontend"
+    assert 'id="address-sample" hidden>Sample data<' in (page / "index.html").read_text(encoding="utf-8")
+    assert "'Sample data'" in (page / "script.js").read_text(encoding="utf-8")
 
 
 def test_bad_input_is_refused(web):

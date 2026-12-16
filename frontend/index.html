@@ -41,16 +41,21 @@
         </fieldset>
 
         <div id="own" hidden>
-          <p id="no-lookup" class="aside">Looking up certificates by postcode is not switched on here, so enter the details yourself.
-            They are all on your <a href="https://www.gov.uk/find-energy-certificate">energy certificate</a>, which is free to view.</p>
-          <div id="lookup" hidden>
+          <div id="no-lookup" class="aside" hidden>
+            <p>Looking up real certificates is not switched on here, so enter your details below.
+              They are all on your <a href="https://www.gov.uk/find-energy-certificate">energy certificate</a>, which is free to view.</p>
+            <p>To see how the lookup works, <button type="button" class="link" id="try-sample"></button>, which has made-up homes.</p>
+          </div>
+          <div id="lookup">
             <label for="postcode">Postcode</label>
             <div class="joined">
               <input id="postcode" autocomplete="postal-code" maxlength="8">
               <button type="button" id="find">Find address</button>
             </div>
-            <label for="address" id="address-label" hidden>Address</label>
-            <select id="address" hidden></select>
+            <div id="addresses" hidden>
+              <label for="address">Address <span class="sample" id="address-sample" hidden>Sample data</span></label>
+              <select id="address"></select>
+            </div>
             <p class="hint" id="lookup-status" role="status"></p>
           </div>
 
@@ -148,6 +153,8 @@
     <section id="ratingSection" class="card" hidden></section>
     <section id="streetSection" class="card" hidden>
       <h1>Local area</h1>
+      <div id="nearby"></div>
+      <h2>Check a real postcode</h2>
       <form id="street" novalidate>
         <label for="street-postcode">Postcode</label>
         <div class="joined">

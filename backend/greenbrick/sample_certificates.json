@@ -1,0 +1,156 @@
+{
+  "search": [
+    {
+      "certificateNumber": "0000-0000-0000-0000-0001",
+      "addressLine1": "1 Sample Street",
+      "postTown": "Sampleton",
+      "postcode": "ZZ1 1ZZ",
+      "currentEnergyEfficiencyBand": "E",
+      "registrationDate": "2021-06-14",
+      "uprn": 1
+    },
+    {
+      "certificateNumber": "0000-0000-0000-0000-0002",
+      "addressLine1": "2 Sample Street",
+      "postTown": "Sampleton",
+      "postcode": "ZZ1 1ZZ",
+      "currentEnergyEfficiencyBand": "D",
+      "registrationDate": "2023-02-27",
+      "uprn": 2
+    },
+    {
+      "certificateNumber": "0000-0000-0000-0000-0003",
+      "addressLine1": "3 Sample Street",
+      "postTown": "Sampleton",
+      "postcode": "ZZ1 1ZZ",
+      "currentEnergyEfficiencyBand": "F",
+      "registrationDate": "2019-10-08",
+      "uprn": 3
+    }
+  ],
+  "certificates": {
+    "0000-0000-0000-0000-0001": {
+      "address_line_1": "1 Sample Street",
+      "post_town": "Sampleton",
+      "postcode": "ZZ1 1ZZ",
+      "uprn": 1,
+      "dwelling_type": "Mid-terrace house",
+      "registration_date": "2021-06-14",
+      "current_energy_efficiency_band": "E",
+      "energy_rating_current": 50,
+      "total_floor_area": 78,
+      "multiple_glazed_proportion": 0,
+      "main_heating": [
+        {
+          "description": {
+            "value": "Boiler and radiators, mains gas",
+            "language": "1"
+          }
+        }
+      ],
+      "walls": [
+        {
+          "description": {
+            "value": "Solid brick, as built, no insulation (assumed)",
+            "language": "1"
+          }
+        }
+      ],
+      "roofs": [
+        {
+          "description": {
+            "value": "Pitched, 50 mm loft insulation",
+            "language": "1"
+          }
+        }
+      ],
+      "renewable_heat_incentive": {
+        "space_heating_existing_dwelling": 14800,
+        "water_heating": 2300,
+        "impact_of_loft_insulation": -1100,
+        "impact_of_solid_wall_insulation": -4900
+      }
+    },
+    "0000-0000-0000-0000-0002": {
+      "address_line_1": "2 Sample Street",
+      "post_town": "Sampleton",
+      "postcode": "ZZ1 1ZZ",
+      "uprn": 2,
+      "dwelling_type": "Semi-detached house",
+      "registration_date": "2023-02-27",
+      "current_energy_efficiency_band": "D",
+      "energy_rating_current": 63,
+      "total_floor_area": 91,
+      "multiple_glazed_proportion": 100,
+      "main_heating": [
+        {
+          "description": {
+            "value": "Boiler and radiators, mains gas",
+            "language": "1"
+          }
+        }
+      ],
+      "walls": [
+        {
+          "description": {
+            "value": "Cavity wall, filled cavity",
+            "language": "1"
+          }
+        }
+      ],
+      "roofs": [
+        {
+          "description": {
+            "value": "Pitched, 100 mm loft insulation",
+            "language": "1"
+          }
+        }
+      ],
+      "renewable_heat_incentive": {
+        "space_heating_existing_dwelling": 11200,
+        "water_heating": 2400,
+        "impact_of_loft_insulation": -600
+      }
+    },
+    "0000-0000-0000-0000-0003": {
+      "address_line_1": "3 Sample Street",
+      "post_town": "Sampleton",
+      "postcode": "ZZ1 1ZZ",
+      "uprn": 3,
+      "dwelling_type": "Detached bungalow",
+      "registration_date": "2019-10-08",
+      "current_energy_efficiency_band": "F",
+      "energy_rating_current": 36,
+      "total_floor_area": 70,
+      "multiple_glazed_proportion": 100,
+      "main_heating": [
+        {
+          "description": {
+            "value": "Electric storage heaters",
+            "language": "1"
+          }
+        }
+      ],
+      "walls": [
+        {
+          "description": {
+            "value": "Cavity wall, filled cavity",
+            "language": "1"
+          }
+        }
+      ],
+      "roofs": [
+        {
+          "description": {
+            "value": "Pitched, 270 mm loft insulation",
+            "language": "1"
+          }
+        }
+      ],
+      "renewable_heat_incentive": {
+        "space_heating_existing_dwelling": 9300,
+        "water_heating": 2000
+      }
+    }
+  }
+}

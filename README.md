@@ -16,7 +16,18 @@ pip install -r requirements.txt
 uvicorn main:app --app-dir backend --port 5103
 ```
 
-Open http://localhost:5103. The three example homes and manual entry need no keys.
+Open http://localhost:5103. Everything can be tried with no keys.
+
+### Sample data
+
+These parts are made up, and the page labels them where they appear:
+
+- the three example homes
+- the planning applications near those homes, from `backend/greenbrick/sample_planning.json`
+- the homes at `ZZ1 1ZZ`, which is not a real postcode, from `backend/greenbrick/sample_certificates.json`
+
+Sample data is never mixed with real results. The sample homes go away once a certificate token is
+set, and your own home never shows sample planning applications.
 
 Tests: `pip install -r requirements-dev.txt`, then `pytest`.
 
@@ -37,10 +48,10 @@ To get a certificate token, which is free:
 2. Copy the bearer token from your account page.
 3. Put it in `.env` as `EPC_API_TOKEN=...` and restart the app. Keep it private.
 
-Without a token, the page asks people to type in the details from their certificate.
+Without a token, only the sample postcode works. For a real home, the page asks for the details on its certificate.
 
 The certificate lookup follows the government's published documentation and is tested against
-sample data only. It has not been run against the live service. The planning lookup is untested too.
+saved examples only. It has not been run against the live service. The planning lookup is untested too.
 
 ### Updating energy prices
 
@@ -57,6 +68,7 @@ FastAPI serves both the API and a plain JavaScript page, so there is one thing t
 - `backend/greenbrick/rating.py`: the SAP 10.2 energy rating formula
 - `backend/greenbrick/certificates.py`: the energy certificate service
 - `backend/greenbrick/area.py`: conservation areas, sale prices and planning
+- `backend/greenbrick/samples.py`: the sample homes, and stand-ins for the two optional services
 - `frontend/house.js`: the drawn houses. Click a part to add or remove that upgrade
 
 ## Decisions

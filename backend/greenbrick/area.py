@@ -61,6 +61,17 @@ async def recent_sales(client: httpx.AsyncClient, postcode: str) -> dict | None:
         return None
 
 
+UPGRADE_WORDS = re.compile(
+    r"\b(insulation|cladding|windows?|glazing|heat pumps?|ashp|gshp|solar|photovoltaics?|pv|"
+    r"loft conversion|dormer|battery storage|ev charg\w+)\b", re.I)
+
+
+def related(rows: list[dict]) -> list[dict]:
+    """The first few applications that mention one of our upgrades."""
+    return [{"reference": r.get("planning_reference"), "proposal": r["proposal"][:200]}
+            for r in rows if UPGRADE_WORDS.search(r.get("proposal") or "")][:6]
+
+
 class PlanningClient:
     """Optional: approved planning applications nearby, from an IBex-compatible API.
 
@@ -68,8 +79,7 @@ class PlanningClient:
     address on purpose: you need the provider's permission to use it.
     """
 
-    WORDS = (r"\b(insulation|cladding|windows?|glazing|heat pumps?|ashp|gshp|solar|photovoltaics?|pv|"
-             r"loft conversion|dormer|battery storage|ev charg\w+)\b")
+    sample = False
 
     def __init__(self, api_key: str, base_url: str):
         self._key, self._url = api_key, base_url.rstrip("/")
@@ -86,9 +96,7 @@ class PlanningClient:
         try:
             response = await client.post(f"{self._url}/search", json=body,
                                          headers={"Authorization": f"Bearer {self._key}"})
-            rows = response.raise_for_status().json()
-            return [{"reference": r.get("planning_reference"), "proposal": r["proposal"][:200]}
-                    for r in rows if re.search(self.WORDS, r.get("proposal") or "", re.I)][:6]
+            return related(response.raise_for_status().json())
         except FAILURES:
             log.warning("planning lookup failed")
             return None

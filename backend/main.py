@@ -19,7 +19,7 @@ from greenbrick import area, model
 from greenbrick.assumptions import UPGRADES
 from greenbrick.certificates import CertificateClient, LookupFailed
 from greenbrick.home import Home
-from greenbrick.samples import DETAILS, SAMPLES
+from greenbrick.samples import DETAILS, SAMPLE_POSTCODE, SAMPLES, NotSetUp, SampleCertificates, SamplePlanning
 
 load_dotenv()
 log = logging.getLogger("greenbrick")
@@ -30,11 +30,10 @@ POSTCODE = re.compile(r"([A-Z]{1,2}\d[A-Z\d]?) ?(\d[A-Z]{2})")
 async def lifespan(app: FastAPI):
     token = os.getenv("EPC_API_TOKEN")
     key, url = os.getenv("IBEX_API_KEY"), os.getenv("IBEX_BASE_URL")
-    app.state.certificates = CertificateClient(token) if token else None
+    app.state.certificates = CertificateClient(token) if token else SampleCertificates()
     app.state.planning = area.PlanningClient(key, url) if key and url else None
     yield
-    if app.state.certificates:
-        await app.state.certificates.close()
+    await app.state.certificates.close()
 
 
 app = FastAPI(title="GreenBrick", lifespan=lifespan)
@@ -66,16 +65,12 @@ def clean_postcode(text: str) -> str:
     return f"{match[1]} {match[2]}"
 
 
-def certificates() -> CertificateClient:
-    if not app.state.certificates:
-        raise HTTPException(503, "Certificate lookup is not set up here. You can enter your details instead.")
-    return app.state.certificates
-
-
 @app.get("/api/start")
 def start() -> dict:
     return {
-        "certificate_lookup": app.state.certificates is not None,
+        "planning_on": app.state.planning is not None,
+        # Set only when there is no token, so made-up homes never sit beside real ones.
+        "sample_postcode": SAMPLE_POSTCODE if app.state.certificates.sample else None,
         "samples": [{"key": k, "detail": DETAILS[k], "home": h} for k, h in SAMPLES.items()],
     }
 
@@ -86,10 +81,13 @@ def report(request: ReportRequest) -> dict:
 
 
 @app.get("/api/certificates")
-async def find_certificates(postcode: str) -> list[dict]:
-    postcode = clean_postcode(postcode)
+async def find_certificates(postcode: str) -> dict:
+    client = app.state.certificates
     try:
-        return await certificates().search(postcode)
+        return {"sample": client.sample, "homes": await client.search(clean_postcode(postcode))}
+    except NotSetUp as error:
+        raise HTTPException(503, "Looking up real certificates is not set up here. "
+                                 "You can enter your details below instead.") from error
     except LookupFailed as error:
         raise HTTPException(502, str(error)) from error
 
@@ -99,7 +97,7 @@ async def certificate(number: str) -> Home:
     if not re.fullmatch(r"\d{4}(-\d{4}){4}", number):
         raise HTTPException(422, "That is not a certificate number.")
     try:
-        home = await certificates().home(number)
+        home = await app.state.certificates.home(number)
     except LookupFailed as error:
         raise HTTPException(502, str(error)) from error
     if not home:
@@ -109,7 +107,19 @@ async def certificate(number: str) -> Home:
 
 @app.get("/api/area")
 async def around(postcode: str) -> dict:
-    return await area.describe(clean_postcode(postcode), app.state.planning)
+    postcode = clean_postcode(postcode)
+    if postcode == SAMPLE_POSTCODE:
+        raise HTTPException(422, "That is our sample postcode, so there is nothing to look up. Try a real one.")
+    return await area.describe(postcode, app.state.planning)
+
+
+@app.get("/api/examples/{key}/planning")
+async def example_planning(key: str) -> dict:
+    """Made-up applications, and only for the example homes."""
+    if key not in SAMPLES:
+        raise HTTPException(404, "There is no example home with that name.")
+    planning = SamplePlanning()
+    return {"sample": planning.sample, "applications": await planning.nearby(None, {"example": key})}
 
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent.parent / "frontend", html=True), name="frontend")

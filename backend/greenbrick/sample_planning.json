@@ -1,0 +1,44 @@
+{
+  "terrace": [
+    {
+      "planning_reference": "SAMPLE/26/0101",
+      "proposal": "4 Made-up Terrace: replace single-glazed front windows with double-glazed timber sash windows."
+    },
+    {
+      "planning_reference": "SAMPLE/26/0102",
+      "proposal": "17 Made-up Terrace: rear dormer and loft conversion with two rooflights."
+    },
+    {
+      "planning_reference": "SAMPLE/25/0103",
+      "proposal": "9 Invention Row: outside wall insulation with a render finish to the rear wall only."
+    }
+  ],
+  "semi": [
+    {
+      "planning_reference": "SAMPLE/26/0201",
+      "proposal": "12 Pretend Avenue: air source heat pump at the side of the house."
+    },
+    {
+      "planning_reference": "SAMPLE/26/0202",
+      "proposal": "31 Pretend Avenue: solar panels on the front roof slope."
+    },
+    {
+      "planning_reference": "SAMPLE/25/0203",
+      "proposal": "8 Imaginary Drive: hip-to-gable loft conversion with a rear dormer."
+    }
+  ],
+  "bungalow": [
+    {
+      "planning_reference": "SAMPLE/26/0301",
+      "proposal": "2 Example Close: air source heat pump to replace electric storage heaters."
+    },
+    {
+      "planning_reference": "SAMPLE/26/0302",
+      "proposal": "15 Example Close: solar panels and battery storage in the garage."
+    },
+    {
+      "planning_reference": "SAMPLE/25/0303",
+      "proposal": "6 Notional Way: loft conversion with two front dormer windows."
+    }
+  ]
+}
