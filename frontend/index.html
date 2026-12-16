@@ -30,15 +30,19 @@
   </aside>
 
   <main>
+    <p id="notice" role="alert" hidden></p>
+
     <section id="formSection" class="card">
       <h1>Property analysis</h1>
       <form id="form" novalidate>
         <fieldset>
           <legend>Home</legend>
-          <div id="homes" class="tiles"></div>
+          <div id="homes" class="tiles"><p class="hint">Loading the examples…</p></div>
         </fieldset>
 
         <div id="own" hidden>
+          <p id="no-lookup" class="aside">Looking up certificates by postcode is not switched on here, so enter the details yourself.
+            They are all on your <a href="https://www.gov.uk/find-energy-certificate">energy certificate</a>, which is free to view.</p>
           <div id="lookup" hidden>
             <label for="postcode">Postcode</label>
             <div class="joined">
@@ -50,7 +54,7 @@
             <p class="hint" id="lookup-status" role="status"></p>
           </div>
 
-          <div class="form-row">
+          <div class="form-row five">
             <div>
               <label for="kind">Type of home</label>
               <select id="kind">
@@ -75,7 +79,6 @@
                 <option>A</option><option>B</option><option>C</option><option>D</option>
                 <option>E</option><option>F</option><option>G</option>
               </select>
-              <p class="hint">It is on your <a href="https://www.gov.uk/find-energy-certificate">energy certificate</a>.</p>
             </div>
             <div>
               <label for="area">Floor area in m²</label>
@@ -125,7 +128,7 @@
     </section>
 
     <section id="overviewSection" class="card" hidden>
-      <h1>Analysis results</h1>
+      <h1 tabindex="-1">Analysis results</h1>
       <p class="hint" id="which"></p>
       <div class="top">
         <figure>
@@ -151,8 +154,8 @@
           <input id="street-postcode" autocomplete="postal-code" maxlength="8">
           <button type="submit">Check</button>
         </div>
-        <p class="hint">Finds conservation areas and recent sale prices.</p>
-        <div id="street-result" role="status"></div>
+        <p class="hint">Finds conservation areas, where some upgrades need permission, and recent sale prices.</p>
+        <div id="street-result" class="details" role="status"></div>
       </form>
     </section>
     <section id="sourcesSection" class="card" hidden></section>

@@ -26,12 +26,27 @@ Copy `.env.example` to `.env`.
 
 | Setting | What it turns on |
 | --- | --- |
-| `EPC_API_TOKEN` | Finding a home's energy certificate by postcode |
+| `EPC_API_TOKEN` | Finding a home's energy certificate by postcode. See below |
 | `IBEX_API_KEY` and `IBEX_BASE_URL` | Approved planning applications nearby. You need the provider's permission |
 | `ALLOWED_ORIGINS` | Other sites that may call the API |
 
+To get a certificate token, which is free:
+
+1. Open [Get energy performance of buildings data](https://get-energy-performance-data.communities.gov.uk)
+   and sign in with GOV.UK One Login, or create an account.
+2. Copy the bearer token from your account page.
+3. Put it in `.env` as `EPC_API_TOKEN=...` and restart the app. Keep it private.
+
+Without a token, the page asks people to type in the details from their certificate.
+
 The certificate lookup follows the government's published documentation and is tested against
 sample data only. It has not been run against the live service. The planning lookup is untested too.
+
+### Updating energy prices
+
+Ofgem changes its price cap every three months. Add a row to `PRICE_CAPS` in
+`backend/greenbrick/assumptions.py`, and nothing else. The app uses the row for today's date, shows
+the dates it covers, and warns people when the last one has ended. It has prices up to 31 March 2027.
 
 ## How it works
 

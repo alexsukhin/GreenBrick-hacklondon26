@@ -180,10 +180,10 @@ const HOUSES = { terrace, semi, bungalow };
 const CARS = { terrace: '#e0a42f', semi: '#39707b', bungalow: '#c4532f' };
 
 export function drawHouse(kind) {
-  const ground = rect(-900, 450, 2720, 34, C.grass) + path('M462 450H512L528 490H452Z', '#d9cba3')
-    + rect(-900, 484, 2720, 16, '#cfc9ae') + rect(-900, 500, 2720, 200, '#4c5634')
-    + Array.from({ length: 34 }, (_, i) => rect(-900 + i * 80, 532, 40, 4, '#8f996f')).join('');
-  const back = circle(276, 72, 30, '#fbeeb0') + cloud(110, 130) + cloud(640, 78) + cloud(-260, 90) + cloud(1060, 120)
+  const ground = rect(200, 450, 620, 34, C.grass) + path('M462 450H512L528 490H452Z', '#d9cba3')
+    + rect(200, 484, 620, 16, '#cfc9ae') + rect(200, 500, 620, 60, '#4c5634')
+    + Array.from({ length: 8 }, (_, i) => rect(220 + i * 80, 532, 40, 4, '#8f996f')).join('');
+  const back = circle(276, 72, 30, '#fbeeb0') + cloud(640, 78)
     + path('M-900 450V330Q-600 230 -260 320T420 300T1040 310T1820 280V450Z', C.hill)
     + path('M-900 450V390Q-500 310 -60 380T760 370T1820 360V450Z', C.hillNear);
   return DEFS + back + ground + HOUSES[kind]()

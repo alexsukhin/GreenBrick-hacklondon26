@@ -9,14 +9,18 @@ from datetime import date
 
 YEARS = 20  # period used for "over 20 years"
 
+# Every link was opened and checked against the figures below on CHECKED.
+CHECKED = date(2026, 12, 16)
+
 OFGEM = "https://www.ofgem.gov.uk/your-energy-supply/your-energy-bill/energy-price-cap-unit-rates-and-standing-charges"
 SAP = "https://files.bregroup.com/SAP/SAP%2010.2-17-03-2022.pdf"
-EST = "https://energysavingtrust.org.uk/retrofit-explained/"
-USWITCH = "https://www.uswitch.com/gas-electricity/guides/which-home-improvements-actually-work/"
 BUS = "https://www.gov.uk/apply-boiler-upgrade-scheme/what-you-can-get"
+BUS_COSTS = "https://www.gov.uk/government/statistics/boiler-upgrade-scheme-statistics-october-2026"
+SOLAR_COSTS = "https://www.gov.uk/government/statistics/solar-pv-cost-data"
+BATTERY_COSTS = "https://www.gov.uk/government/statistics/mcs-certified-domestic-battery-installation-statistics"
 CATAPULT = "https://esc-production-2021.s3.eu-west-2.amazonaws.com/wp-content/uploads/2024/12/18083511/EoH-Project-Summary-Report.pdf"
 NATIONWIDE = "https://www.nationwide.co.uk/media/hpi/reports/energy-efficiency-ratings-have-limited-impact-on-owner-occupied-house-prices-despite-increased-interest-in-going-green"
-EPC_GAP = "https://doi.org/10.1016/j.enbuild.2023.113024"
+EPC_ACCURACY = "https://assets.publishing.service.gov.uk/media/6a0d8ffeb1dfdb3c06e90632/EPC-accuracy-report.pdf"
 
 
 @dataclass(frozen=True)
@@ -27,7 +31,9 @@ class Prices:
     gas: float
 
 
-# Ofgem price cap, average direct debit rates. Add a row each quarter.
+# Ofgem price cap, average direct debit rates including VAT. This is the only place to
+# change prices: add a row each quarter. The page picks the row for today's date, and
+# says the prices are out of date once the last row has ended.
 PRICE_CAPS = [
     Prices(date(2026, 10, 1), date(2026, 12, 31), 0.2632, 0.0797),
     Prices(date(2027, 1, 1), date(2027, 3, 31), 0.3269, 0.1096),
@@ -49,9 +55,9 @@ SOLAR_KWH = (2800, 3200, 3600)
 SOLAR_USED_AT_HOME = (0.25, 0.35, 0.45)
 SOLAR_USED_WITH_BATTERY = (0.55, 0.65, 0.75)
 
-# Share of the heat a certificate predicts that homes really use. Certificates
-# over-predict, and more so for poor ratings.
-REAL_HEAT_SHARE = {"A": 1.0, "B": 1.0, "C": 0.93, "D": 0.86, "E": 0.77, "F": 0.67, "G": 0.67}
+# Share of the energy a certificate predicts that homes really use (figure 4 of the
+# government's accuracy report). A and B use slightly more, so they are left at 1.
+REAL_HEAT_SHARE = {"A": 1.0, "B": 1.0, "C": 0.92, "D": 0.81, "E": 0.65, "F": 0.51, "G": 0.51}
 
 # SAP 10.2, table 12 and section 13. Used only to estimate the rating and carbon.
 SAP_DEFLATOR = 0.36
@@ -85,28 +91,34 @@ class Upgrade:
 UPGRADES = {
     u.key: u
     for u in [
-        Upgrade("insulation", "Loft insulation", (600, 750, 900), "published",
-                "Energy Saving Trust", EST, 40, 0, (0.05, 0.12, 0.20),
-                "To 270 mm, starting from little or none."),
+        Upgrade("insulation", "Loft insulation", (800, 1000, 1200), "published",
+                "Uswitch, £800 to £1,200 fitted",
+                "https://www.uswitch.com/gas-electricity/guides/which-home-improvements-actually-work/",
+                40, 0, (0.05, 0.12, 0.20), "To 270 mm, starting from little or none."),
         Upgrade("cladding", "Outside wall insulation", (12000, 15000, 20000), "published",
-                "energycrisis.org.uk", "https://www.energycrisis.org.uk/external-wall-insulation",
+                "energycrisis.org.uk, about £15,000 for a 3-bed semi. The range is ours",
+                "https://www.energycrisis.org.uk/external-wall-insulation",
                 35, 0, (0.15, 0.25, 0.35), "For solid walls. Often needs planning permission."),
-        Upgrade("windows", "New windows", (5500, 8500, 12000), "assumption",
-                "Between two published guides", USWITCH, 20, 0, (0.05, 0.10, 0.14),
-                "Single to double glazing, whole house."),
-        Upgrade("heat_pump", "Heat pump", (2500, 4500, 7500), "published",
-                "Energy Saving Trust, less the £7,500 grant", EST, 20, 50,
-                note="Cost is after the £7,500 Boiler Upgrade Scheme grant."),
-        Upgrade("solar", "Solar panels", (6000, 7600, 9500), "published",
-                "Energy Saving Trust", EST, 25, 40, note="About 3.5 kW on an unshaded roof."),
-        Upgrade("battery", "Home battery", (3500, 5500, 8000), "assumption",
-                "Between published guides", USWITCH, 12, 0,
-                note="Counted only when it stores your own solar power."),
-        Upgrade("loft_conversion", "Loft conversion", (20000, 45000, 75000), "assumption",
-                "Trade price guides, very wide range", "https://www.bestbuilders.co.uk/guides/costs", 50, 0,
+        Upgrade("windows", "New windows", (5200, 7500, 9900), "published",
+                "Federation of Master Builders, 8 to 10 uPVC windows with fitting",
+                "https://fmb.org.uk/homepicks/windows/cost-to-double-glaze-three-bed-house",
+                20, 0, (0.05, 0.10, 0.14), "Single to double glazing, whole house."),
+        Upgrade("heat_pump", "Heat pump", (3200, 5300, 8000), "published",
+                "Government grant scheme figures, July to September 2026: middle cost £12,826, less the £7,500 grant",
+                BUS_COSTS, 20, 50, note="Cost is after the £7,500 Boiler Upgrade Scheme grant."),
+        Upgrade("solar", "Solar panels", (6000, 7400, 9500), "published",
+                "Government figures for 2025/26: £2,109 per kW on existing homes, times 3.5 kW. The range is ours",
+                SOLAR_COSTS, 25, 40, note="About 3.5 kW on an unshaded roof."),
+        Upgrade("battery", "Home battery", (4500, 6500, 8700), "published",
+                "Government figures for 2025/26: £1,300 per kWh for small batteries, times 5 kWh. The range is ours",
+                BATTERY_COSTS, 12, 0, note="Counted only when it stores your own solar power."),
+        Upgrade("loft_conversion", "Loft conversion", (27500, 50000, 75000), "published",
+                "HomeOwners Alliance, from rooflights only to a bungalow loft",
+                "https://hoa.org.uk/advice/guides-for-homeowners/for-owners/loft-conversion-costs/", 50, 0,
                 note="Adds space. It is not an energy saving."),
-        Upgrade("ev_charger", "Car charger", (800, 1050, 1500), "assumption",
-                "Trade price guides", "https://www.bestbuilders.co.uk/guides/costs", 10, 0,
+        Upgrade("ev_charger", "Car charger", (800, 1050, 1500), "published",
+                "Octopus, £800 to £1,300 fitted, or more for a tricky job",
+                "https://octopusev.com/ev-hub/cost-of-installing-ev-charger", 10, 0,
                 note="Saves on driving, not on heating the home, so no saving is counted."),
     ]
 }
@@ -117,9 +129,9 @@ METHOD = [
     ("Carbon", "SAP 10.2, table 12: gas 0.210 and electricity 0.136 kg per kWh.", SAP, "published"),
     ("Heat pump performance", "2.78 units of heat per unit of electricity, the median of 428 homes in a government trial.", CATAPULT, "published"),
     ("Heat pump grant", "£7,500 in England and Wales, if the home qualifies.", BUS, "published"),
-    ("Home value", "Nationwide: A or B is worth 1.6% more than D, F or G 1.4% less, C and E about the same.", NATIONWIDE, "published"),
-    ("Real heat use", "Certificates predict more heat than homes use, up to about 50% more for F and G. We scale the bands between.", EPC_GAP, "assumption"),
+    ("Home value", "A or B is worth 1.6% more than D, F or G 1.4% less, C and E about the same.", NATIONWIDE, "published"),
+    ("Real energy use", "Homes use less than certificates predict: 8% less in C, 19% in D, 35% in E and 49% in F and G.", EPC_ACCURACY, "published"),
     ("Heat saved by insulation and windows", "From your certificate where it gives a figure. Otherwise a figure for a typical home.", None, "assumption"),
-    ("Solar power used at home", "35%, or 65% with a battery. The rest is sold at 12p per kWh.", None, "assumption"),
+    ("Solar power", "3,200 kWh a year. 35% is used at home, or 65% with a battery. The rest is sold at 12p per kWh.", None, "assumption"),
     ("Upkeep and replacement", "Heat pump £50 and solar £40 a year. Batteries are replaced after 12 years.", None, "assumption"),
 ]

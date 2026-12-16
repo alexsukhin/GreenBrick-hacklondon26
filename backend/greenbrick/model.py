@@ -103,7 +103,6 @@ def totals(home: Home, chosen: set[str], prices: a.Prices) -> dict:
     return {
         "cost": cost,
         "bill_saving": sorted(bills),
-        "upkeep": upkeep,
         "carbon_saving": sorted(carbon),
         "net": sorted(net),
         "net_mid": net[MID],
@@ -190,9 +189,7 @@ def report(home: Home, budget: float, goal: str, chosen: list[str] | None, today
     new_band = band(scores[MID])
     summary = totals(home, picked, prices)
     return {
-        "home": home.model_dump(),
         "goal": goal,
-        "budget": budget,
         "is_best": picked == best,
         "nothing_fits": not best,
         "best": [k for k in ORDER if k in best],
@@ -200,13 +197,13 @@ def report(home: Home, budget: float, goal: str, chosen: list[str] | None, today
         "totals": summary,
         "over_budget": max(0, summary["cost"][MID] - budget),
         "rating": {
-            "now": home.band, "now_score": home.score,
-            "after": new_band, "after_low": band(scores[LOW]), "after_high": band(scores[HIGH]),
+            "now": home.band, "after": new_band, "after_low": band(scores[LOW]), "after_high": band(scores[HIGH]),
         },
         "value_change": value_change(home, new_band),
         "prices": {"electricity": prices.electricity, "gas": prices.gas,
                    "from": prices.start.isoformat(), "to": prices.end.isoformat(),
                    "out_of_date": today > prices.end},
+        "checked": a.CHECKED.isoformat(),
         "years": a.YEARS,
         "method": [dict(zip(("name", "text", "url", "kind"), m)) for m in a.METHOD],
     }

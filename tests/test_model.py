@@ -86,8 +86,19 @@ def test_missing_value_stays_missing():
 
 
 def test_old_prices_are_flagged():
-    assert a.prices_for(date(2027, 2, 1)).gas == 0.1096
+    assert a.prices_for(date(2026, 12, 31)).gas == 0.0797
+    assert a.prices_for(date(2027, 1, 1)).gas == 0.1096
+    assert not model.report(SEMI, 0, "money", None, TODAY)["prices"]["out_of_date"]
     assert model.report(SEMI, 0, "money", None, date(2027, 6, 1))["prices"]["out_of_date"]
+
+
+def test_price_rows_follow_on_without_gaps():
+    for before, after in zip(a.PRICE_CAPS, a.PRICE_CAPS[1:]):
+        assert (after.start - before.end).days == 1
+
+
+def test_every_cost_has_a_source():
+    assert all(u.source and u.source_url.startswith("https://") for u in a.UPGRADES.values())
 
 
 def test_ranges_run_low_to_high():

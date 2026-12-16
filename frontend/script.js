@@ -10,7 +10,7 @@ const UPGRADES = {
 };
 
 // home and chosen are what the report on screen is about. chosen is null for our own suggestion.
-const state = { samples: [], certificate: null, home: null, kind: 'terrace', chosen: null, rows: [], tab: null };
+const state = { samples: [], certificate: null, home: null, kind: 'terrace', chosen: null, report: null, tab: null };
 let latest = 0;
 
 // Text always goes in as text, never as HTML, so nothing from an outside service can run.
@@ -52,6 +52,11 @@ function pounds(amount, step) {
   return `${rounded < 0 ? '−' : ''}£${Math.abs(rounded).toLocaleString('en-GB')}`;
 }
 
+function effect(saving) {
+  if (Math.round(saving / 10) === 0) return 'does not cut bills';
+  return `${saving > 0 ? 'cuts' : 'adds'} about ${pounds(Math.abs(saving), 10)} a year ${saving > 0 ? 'from' : 'to'} bills`;
+}
+
 function range([low, , high], step) {
   const [from, to] = [pounds(low, step), pounds(high, step)];
   return from === to ? null : el('span', { class: 'range' }, `${from} to ${to}`);
@@ -83,11 +88,7 @@ function draw() {
   house.innerHTML = drawHouse(state.kind);
   for (const part of house.querySelectorAll('.part')) {
     const { key } = part.dataset;
-    const describe = () => {
-      const row = state.rows.find((r) => r.key === key);
-      $('caption').textContent = row.done ? `${row.name}. ${row.done}.`
-        : `${row.name}. About ${pounds(row.cost[1], 50)}, saving ${pounds(row.bill_saving_mid, 10)} a year.`;
-    };
+    const describe = () => { $('caption').textContent = part.getAttribute('aria-label'); };
     part.addEventListener('pointerenter', describe);
     part.addEventListener('focus', describe);
     part.addEventListener('click', () => toggle(key));
@@ -101,24 +102,38 @@ function draw() {
 }
 
 // Shows on the drawing what is chosen, what could be added and what is already there.
-function markHouse() {
+function markHouse(rows) {
   for (const part of house.querySelectorAll('.part')) {
-    const row = state.rows.find((r) => r.key === part.dataset.key);
+    const row = rows.find((r) => r.key === part.dataset.key);
     const there = Boolean(row.done?.startsWith('Already')) && row.key !== 'cladding';
     part.classList.toggle('on', there || row.chosen);
     part.classList.toggle('open', !row.done);
+    part.setAttribute('role', row.done ? 'img' : 'button');
+    part.setAttribute('aria-label', row.done ? `${row.name}. ${row.done}.`
+      : `${row.name}. Costs about ${pounds(row.cost[1], 50)} and ${effect(row.bill_saving_mid)}.`);
     if (row.done) continue;
-    part.setAttribute('role', 'button');
     part.setAttribute('tabindex', '0');
     part.setAttribute('aria-pressed', row.chosen);
-    part.setAttribute('aria-label', row.name);
   }
 }
 
 function toggle(key) {
-  if (state.rows.find((row) => row.key === key).done) return;
-  state.chosen = state.rows.filter((row) => (row.key === key ? !row.chosen : row.chosen)).map((row) => row.key);
-  update();
+  const { rows } = state.report;
+  if (rows.find((row) => row.key === key).done) return;
+  replan(rows.filter((row) => (row.key === key ? !row.chosen : row.chosen)).map((row) => row.key));
+}
+
+// Tries another plan. If that fails, the page goes back to the last one that worked.
+async function replan(chosen) {
+  const before = state.chosen;
+  state.chosen = chosen;
+  try {
+    await update();
+  } catch (error) {
+    state.chosen = before;
+    show(state.report);
+    notify(`${error.message} Your plan has not changed.`);
+  }
 }
 
 // Results
@@ -139,17 +154,15 @@ function showSummary(data) {
     detail = 'You can still add upgrades to see what they would do.';
   } else if (names) {
     title = data.is_best ? `Start with ${names}.` : `Your plan: ${names}.`;
-    const bills = Math.abs(middle) < 25 ? 'leaves bills about the same'
-      : `${middle > 0 ? 'cuts' : 'adds'} about ${pounds(Math.abs(middle), 10)} a year ${middle > 0 ? 'from' : 'to'} bills`;
     const spread = high - low < 20 ? '' : ` The saving could be anywhere from ${pounds(low, 10)} to ${pounds(high, 10)} a year.`;
-    detail = `This costs about ${pounds(cost[1], 50)} and ${bills}.${spread}`;
+    detail = `This costs about ${pounds(cost[1], 50)} and ${effect(middle)}.${spread}`;
   }
   $('summary').replaceChildren(...[
     el('p', { class: 'lead' }, title),
     el('p', {}, detail),
     data.over_budget ? el('p', { class: 'error' }, 'This is over your budget.') : null,
     data.is_best || data.nothing_fits ? null
-      : el('button', { type: 'button', class: 'link', onclick: () => { state.chosen = null; update(); } }, 'Go back to our suggestion'),
+      : el('button', { type: 'button', class: 'link', onclick: () => replan(null) }, 'Go back to our suggestion'),
   ].filter(Boolean));
 
   const stat = (label, value, note) => el('div', { class: 'stat' }, el('p', { class: 'label' }, label), el('p', { class: 'figure' }, value), el('p', { class: 'hint' }, note));
@@ -184,16 +197,17 @@ function showTable(data) {
         el('td', { 'data-label': 'Cost' }, pounds(totals.cost[1], 50)),
         el('td', { 'data-label': 'Yearly saving' }, pounds(totals.bill_saving[1], 10)),
         el('td', { 'data-label': 'After 20 years' }, pounds(totals.net_mid, 100)))) : null),
-    el('p', { class: 'hint' }, '“After 20 years” is the savings minus the cost, upkeep and replacements. All figures are estimates.'));
+    el('p', { class: 'hint' }, `“After 20 years” is the savings minus the cost, upkeep and replacements. All figures are estimates, using energy prices for ${day(data.prices.from)} to ${day(data.prices.to)}.`));
   if (focused) $('compare').querySelector(`input[value="${CSS.escape(focused)}"]`)?.focus();
 }
 
+const detail = (label, value, note) => el('div', { class: 'detail' },
+  el('p', { class: 'label' }, label), el('p', { class: 'value' }, value), note && el('p', { class: 'hint' }, note));
 const estimate = (kind) => (kind === 'assumption' ? ' This is our estimate.' : '');
 
 function showImprovements(data) {
   if (!data.rows.some((row) => row.key === state.tab)) state.tab = (data.rows.find((row) => row.chosen) ?? data.rows[0]).key;
   const row = data.rows.find((r) => r.key === state.tab);
-  const item = (label, value, extra) => el('div', { class: 'detail' }, el('p', { class: 'label' }, label), el('p', { class: 'value' }, value), extra);
   const tabs = data.rows.map((r) => el('button', {
     type: 'button', class: r === row ? 'tab active' : 'tab', value: r.key, 'aria-pressed': String(r === row),
     onclick: () => { state.tab = r.key; showImprovements(data); $('improvementsSection').querySelector('.tab.active').focus(); },
@@ -204,12 +218,12 @@ function showImprovements(data) {
     el('div', { class: 'panel' },
       el('div', { class: 'panel-top' }, el('h2', {}, row.name),
         row.done ? null : el('button', { type: 'button', class: row.chosen ? 'quiet' : null, onclick: () => toggle(row.key) }, row.chosen ? 'Remove from plan' : 'Add to plan')),
-      el('p', {}, row.done ? `${row.done}.` : row.note),
+      el('p', {}, row.done ? `${row.done}.` : row.note, row.stated ? ' The heat it saves comes from your certificate.' : null),
       row.done ? null : el('div', { class: 'details' },
-        item('Cost', pounds(row.cost[1], 50), range(row.cost, 50)),
-        item('Yearly saving', pounds(row.bill_saving_mid, 10), range(row.bill_saving, 10)),
-        item('After 20 years', pounds(row.net, 100), el('span', { class: 'range' }, 'Savings minus all costs'))),
-      row.done ? null : el('p', { class: 'hint' }, 'Cost from: ', row.source_url ? el('a', { href: row.source_url }, row.source) : row.source, `.${estimate(row.cost_kind)}`)));
+        detail('Cost', pounds(row.cost[1], 50), range(row.cost, 50)),
+        detail('Yearly saving', pounds(row.bill_saving_mid, 10), range(row.bill_saving, 10)),
+        detail('After 20 years', pounds(row.net, 100), 'Savings minus all costs')),
+      row.done ? null : el('p', { class: 'hint' }, 'Cost from ', row.source_url ? el('a', { href: row.source_url }, row.source) : row.source, `.${estimate(row.cost_kind)}`)));
 }
 
 const COLOURS = { A: '#00a06b', B: '#19b459', C: '#8dce46', D: '#ffd500', E: '#fcaa65', F: '#ef8023', G: '#f0705f' };
@@ -224,31 +238,43 @@ function showRating(data) {
   });
   const carbon = Math.round(data.totals.carbon_saving[1] / 10) * 10;
   const value = data.value_change;
-  $('ratingSection').replaceChildren(...[
+  $('ratingSection').replaceChildren(
     el('h1', {}, now === after ? `Energy rating stays at ${now}` : `Energy rating goes from ${now} to ${after}`),
     el('ul', { class: 'scale' }, bands),
     el('p', { class: 'hint' }, `Estimated with the official formula. ${low === high ? '' : `It could land anywhere from ${low} to ${high}.`}`),
-    el('h2', {}, 'Carbon'),
-    el('p', {}, carbon > 0 ? `About ${carbon.toLocaleString('en-GB')} kg less carbon dioxide a year.` : 'No cut in carbon.'),
-    value == null ? null : el('h2', {}, 'Home value'),
-    value == null ? null : el('p', {}, value > 0
-      ? `Homes with the new rating sell for about ${pounds(value, 100)} more on average. This is not counted in the savings.`
-      : 'The new rating is unlikely to change what the home sells for.'),
-  ].filter(Boolean));
+    el('div', { class: 'details two' },
+      detail('Carbon dioxide', carbon > 0 ? `${carbon.toLocaleString('en-GB')} kg less a year` : 'No cut', 'From heating, hot water and solar panels.'),
+      detail('Home value', value == null ? 'Not worked out' : value > 0 ? `About ${pounds(value, 100)} more` : 'Little change',
+        value == null ? 'Add your home’s value in the form to see this.' : 'Based on average sale prices by rating. Not counted in the savings.')),
+  );
 }
 
-function showSources({ method: notes, rows, prices }) {
-  const item = (name, text, url, kind) => el('li', {}, url ? el('a', { href: url }, name) : name, `: ${text}${estimate(kind)}`);
-  $('sourcesSection').replaceChildren(...[
+function showSources({ method: notes, rows, prices, checked, years }) {
+  const item = (name, text, url, kind) => [el('dt', {}, url ? el('a', { href: url }, name) : name), el('dd', {}, `${text}${estimate(kind)}`)];
+  $('sourcesSection').replaceChildren(
     el('h1', {}, 'Where the numbers come from'),
-    el('p', {}, `Electricity is ${(prices.electricity * 100).toFixed(2)}p and gas ${(prices.gas * 100).toFixed(2)}p per kWh, the cap from ${day(prices.from)} to ${day(prices.to)}. `
-      + 'We assume they stay the same for 20 years. This is a guide, not a survey or financial advice.'),
-    prices.out_of_date ? el('p', { class: 'error' }, 'The energy prices here are out of date.') : null,
+    el('p', {}, `This is a guide, not a survey or financial advice. We last checked every link on ${day(checked)}.`),
+    el('div', { class: 'details two' },
+      detail('Electricity', `${(prices.electricity * 100).toFixed(2)}p per kWh`, `${day(prices.from)} to ${day(prices.to)}`),
+      detail('Gas', `${(prices.gas * 100).toFixed(2)}p per kWh`, `${day(prices.from)} to ${day(prices.to)}`)),
+    el('p', { class: 'hint' }, `We assume these prices stay the same for ${years} years.`),
     el('h2', {}, 'Method'),
-    el('ul', {}, notes.map((note) => item(note.name, note.text, note.url, note.kind))),
+    el('dl', {}, notes.flatMap((note) => item(note.name, note.text, note.url, note.kind))),
     el('h2', {}, 'Upgrade costs'),
-    el('ul', {}, rows.map((row) => item(row.name, `${row.source}.`, row.source_url, row.cost_kind))),
-  ].filter(Boolean));
+    el('dl', {}, rows.flatMap((row) => item(row.name, `${row.source}.`, row.source_url, row.cost_kind))),
+  );
+}
+
+function notify(message) {
+  $('notice').textContent = message;
+  $('notice').hidden = !message;
+}
+
+function show(data) {
+  for (const box of $('wanted').querySelectorAll('input')) box.checked = state.chosen?.includes(box.value) ?? false;
+  markHouse(data.rows);
+  for (const part of [showSummary, showTable, showImprovements, showRating, showSources]) part(data);
+  notify(data.prices.out_of_date ? `The energy prices here ended on ${day(data.prices.to)}, so savings may be wrong.` : '');
 }
 
 // Recalculates for the current home and plan, and redraws every results section.
@@ -256,10 +282,8 @@ async function update() {
   const turn = ++latest;
   const data = await api('/api/report', { home: state.home, budget: Number($('budget').value), goal: $('goal').value, chosen: state.chosen });
   if (turn !== latest) return;
-  state.rows = data.rows;
-  for (const box of $('wanted').querySelectorAll('input')) box.checked = state.chosen?.includes(box.value) ?? false;
-  markHouse();
-  for (const show of [showSummary, showTable, showImprovements, showRating, showSources]) show(data);
+  state.report = data;
+  show(data);
 }
 
 // Form
@@ -327,9 +351,12 @@ form.addEventListener('submit', async (event) => {
     state.tab = null;
     draw();
     await update();
-    $('which').textContent = isOwn() ? (state.home.label ?? 'Your home') : `Example: ${sample().home.label}, ${sample().detail}`;
+    const { label, certificate_date: date, floor_area: size } = state.home;
+    $('which').textContent = !isOwn() ? `Example: ${label}, ${sample().detail}`
+      : date ? `${label}, certificate from ${day(date)}` : `Your home, ${size} m²`;
     $('resultsNav').hidden = false;
     open('overviewSection');
+    $('overviewSection').querySelector('h1').focus({ preventScroll: true });
   } catch (error) {
     $('form-error').textContent = error.message;
   } finally {
@@ -372,23 +399,24 @@ $('address').addEventListener('change', async () => {
 $('street').addEventListener('submit', async (event) => {
   event.preventDefault();
   const result = $('street-result');
-  result.replaceChildren(el('p', {}, 'Checking…'));
+  result.replaceChildren(el('p', { class: 'hint' }, 'Checking…'));
   try {
     const around = await api(`/api/area?postcode=${encodeURIComponent($('street-postcode').value)}`);
     const { conservation_area: area, sales, planning } = around;
-    const lines = [
-      !area ? 'Could not check for a conservation area.'
-        : area.inside ? `This is in a conservation area${area.name ? ` (${area.name})` : ''}. Ask the council before changing walls, windows or the roof.`
-          : 'No conservation area found here. Some councils have not published theirs, so check with yours.',
-      !sales ? 'Could not check recent sales.'
-        : sales.count ? `The last ${sales.count} sales, ${sales.oldest} to ${sales.newest}, had a middle price of ${pounds(sales.median, 1000)}.`
-          : 'No sales on record here.',
+    const failed = ['Could not check', 'The service did not answer. Try again later.'];
+    const found = [
+      detail('Conservation area', ...(!area ? failed
+        : area.inside ? [area.name ?? 'Yes', 'Ask the council before changing walls, windows or the roof.']
+          : ['None found', 'Some councils have not published theirs, so check with yours.'])),
+      detail('Recent sales', ...(!sales ? failed
+        : sales.count ? [pounds(sales.median, 1000), `Middle price of the last ${sales.count === 1 ? 'sale' : `${sales.count} sales`}, ${sales.oldest} to ${sales.newest}.`]
+          : ['None on record', 'No sales are recorded at this postcode.'])),
     ];
     if (around.planning_on) {
-      lines.push(planning?.length ? `Approved nearby: ${planning.map((p) => p.proposal).join('; ')}`
-        : planning ? 'No similar planning approvals found nearby.' : 'Could not check planning approvals.');
+      found.push(detail('Approved nearby', ...(!planning ? failed
+        : planning.length ? [`${planning.length} similar`, planning.map((p) => p.proposal).join('; ')] : ['None found', 'No similar approvals within 500 m.'])));
     }
-    result.replaceChildren(...lines.map((line) => el('p', { class: 'found' }, line)));
+    result.replaceChildren(...found);
   } catch (error) {
     result.replaceChildren(el('p', { class: 'error' }, error.message));
   }
@@ -404,11 +432,14 @@ try {
   const start = await api('/api/start');
   state.samples = start.samples;
   $('lookup').hidden = !start.certificate_lookup;
-  $('homes').append(
+  $('no-lookup').hidden = start.certificate_lookup;
+  $('homes').replaceChildren(
     ...start.samples.map((s, i) => tile('radio', 'home', s.key, s.home.label, 'Example', i === 0)),
     tile('radio', 'home', 'own', 'Your own home', 'Enter its details'));
   syncForm();
 } catch (error) {
-  $('form-error').textContent = error.message;
+  $('homes').replaceChildren();
   $('submit').disabled = true;
+  notify(error.message);
+  $('notice').append(' ', el('button', { type: 'button', class: 'link', onclick: () => location.reload() }, 'Try again'));
 }
