@@ -1,64 +1,66 @@
-# Proptech ROI Analysis - Green Brick
+# GreenBrick
 
-Full-stack application for analyzing cost-benefit of property energy efficiency upgrades.
+Tells you which home energy upgrades pay for themselves, for a home and a budget. It compares eight
+of them by cost, yearly saving and energy rating, and shows where each number comes from.
 
-- **Backend**: FastAPI server for property retrofit analysis
-- **Frontend**: Clean web interface via HTML, CSS and JavaScript
+![GreenBrick comparing upgrades for an example 1890s terrace](docs/screenshot.png)
 
-## Devpost
+## Run it
 
-https://devpost.com/software/slao
+You need Python 3.11 or newer.
 
-## About Green Brick
-
-Green Brick helps homeowners plan energy efficiency upgrades by turning fragmented data (EPC ratings, property values, planning approvals) into actionable insights.
-
-With Green Brick, users can:
-- **See the potential ROI**
-- **Check feasibility**
-- **Measure environmental feedback**
-- **Explore nearby examples**
-
-## Quick Start
-
-### Backend Setup
-
-1. Navigate to backend directory:
 ```bash
-cd backend
+python -m venv .venv
+.venv/Scripts/activate        # macOS and Linux: source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn main:app --app-dir backend --port 5103
 ```
 
-2. Create and activate virtual environment:
-```bash
-# Create venv
-python3 -m venv venv
+Open http://localhost:5103. The three example homes and manual entry need no keys.
 
-# Activate
-source venv/bin/activate
-```
+Tests: `pip install -r requirements-dev.txt`, then `pytest`.
 
-3. Install dependencies:
-```bash
-pip install -r ../requirements.txt
-```
+### Optional keys
 
-4. Run the server:
-```bash
-python main.py
-```
+Copy `.env.example` to `.env`.
 
-Backend will be running at `http://localhost:8000`
+| Setting | What it turns on |
+| --- | --- |
+| `EPC_API_TOKEN` | Finding a home's energy certificate by postcode |
+| `IBEX_API_KEY` and `IBEX_BASE_URL` | Approved planning applications nearby. You need the provider's permission |
+| `ALLOWED_ORIGINS` | Other sites that may call the API |
 
-### Frontend Setup
+The certificate lookup follows the government's published documentation and is tested against
+sample data only. It has not been run against the live service. The planning lookup is untested too.
 
-1. Open a new terminal and navigate to frontend:
-```bash
-cd frontend
-```
+## How it works
 
-2. Start a simple HTTP server:
-```bash
-python -m http.server 8080
-```
+FastAPI serves both the API and a plain JavaScript page, so there is one thing to run.
 
-3. Open your browser to `http://localhost:8080`
+- `backend/greenbrick/assumptions.py`: every price, cost and assumption, with its source
+- `backend/greenbrick/model.py`: heat demand, savings and the search for the best set
+- `backend/greenbrick/rating.py`: the SAP 10.2 energy rating formula
+- `backend/greenbrick/certificates.py`: the energy certificate service
+- `backend/greenbrick/area.py`: conservation areas, sale prices and planning
+
+## Decisions
+
+- **Upgrades are worked out together.** Insulation leaves less heat for a heat pump to save, so
+  adding up separate savings counts some of them twice.
+- **It tries every combination.** Eight upgrades make at most 256 sets, so there is no need to guess.
+- **Missing data stays missing.** If a certificate has no floor area or rating, you are asked for it.
+  You pick your own address from the list, and a neighbour's certificate is never used.
+- **Costs and savings are ranges.** Real ones vary a lot. Figures we estimated ourselves say so.
+- **It can say no.** If nothing in the budget pays back within 20 years, that is the answer.
+
+It is a guide, not a survey or financial advice.
+
+## Credits
+
+Built at [HackLondon 2026](https://devpost.com/software/slao) by Alex Sukhin, katherine and
+k23064919. The hackathon version is the history up to February 2026.
+Alex rewrote the calculations and the page in December 2026.
+
+Uses data from postcodes.io, planning.data.gov.uk and HM Land Registry, which contain public sector
+information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+The typeface is Archivo, under the [SIL Open Font Licence](frontend/fonts/OFL.txt).
