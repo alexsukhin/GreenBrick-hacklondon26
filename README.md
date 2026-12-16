@@ -42,6 +42,7 @@ FastAPI serves both the API and a plain JavaScript page, so there is one thing t
 - `backend/greenbrick/rating.py`: the SAP 10.2 energy rating formula
 - `backend/greenbrick/certificates.py`: the energy certificate service
 - `backend/greenbrick/area.py`: conservation areas, sale prices and planning
+- `frontend/house.js`: the drawn houses. Click a part to add or remove that upgrade
 
 ## Decisions
 
@@ -59,8 +60,8 @@ It is a guide, not a survey or financial advice.
 
 Built at [HackLondon 2026](https://devpost.com/software/slao) by Alex Sukhin, katherine and
 k23064919. The hackathon version is the history up to February 2026.
-Alex rewrote the calculations and the page in December 2026.
+Alex rewrote the calculations and rebuilt the pages on the original design in December 2026.
 
 Uses data from postcodes.io, planning.data.gov.uk and HM Land Registry, which contain public sector
 information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
-The typeface is Archivo, under the [SIL Open Font Licence](frontend/fonts/OFL.txt).
+The typefaces are Lora and DM Sans, both under the SIL Open Font Licence. Copies are in `frontend/fonts`.

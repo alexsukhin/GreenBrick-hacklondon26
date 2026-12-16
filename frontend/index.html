@@ -6,23 +6,36 @@
   <title>GreenBrick: which home upgrades pay back?</title>
   <meta name="description" content="Compares eight home energy upgrades by cost, yearly saving and energy rating.">
   <link rel="icon" href="data:,">
-  <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/lora.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header>
-    <a class="name" href="/">GreenBrick</a>
-    <a href="#method">Where the numbers come from</a>
-  </header>
+  <aside class="sidebar">
+    <div class="brand">
+      <p class="name">GreenBrick</p>
+      <p>See which home energy upgrades pay back.</p>
+    </div>
+    <nav>
+      <button type="button" class="nav-btn active" data-target="formSection">New analysis</button>
+      <div id="resultsNav" hidden>
+        <p class="nav-title">Results</p>
+        <button type="button" class="nav-btn" data-target="overviewSection">Overview</button>
+        <button type="button" class="nav-btn" data-target="improvementsSection">Improvements</button>
+        <button type="button" class="nav-btn" data-target="ratingSection">Energy rating</button>
+        <button type="button" class="nav-btn" data-target="streetSection">Local area</button>
+        <button type="button" class="nav-btn" data-target="sourcesSection">Sources</button>
+      </div>
+    </nav>
+  </aside>
 
   <main>
-    <section>
-      <h1>Which home upgrades pay back?</h1>
-
+    <section id="formSection" class="card">
+      <h1>Property analysis</h1>
       <form id="form" novalidate>
         <fieldset>
           <legend>Home</legend>
-          <div id="homes"></div>
+          <div id="homes" class="tiles"></div>
         </fieldset>
 
         <div id="own" hidden>
@@ -37,55 +50,112 @@
             <p class="hint" id="lookup-status" role="status"></p>
           </div>
 
-          <label for="band">Energy rating</label>
-          <select id="band">
-            <option value="">Choose</option>
-            <option>A</option><option>B</option><option>C</option><option>D</option>
-            <option>E</option><option>F</option><option>G</option>
-          </select>
-          <p class="hint">It is on your <a href="https://www.gov.uk/find-energy-certificate">energy certificate</a>.</p>
+          <div class="form-row">
+            <div>
+              <label for="kind">Type of home</label>
+              <select id="kind">
+                <option value="terrace">Terraced house</option>
+                <option value="semi" selected>Semi-detached house</option>
+                <option value="bungalow">Bungalow</option>
+              </select>
+            </div>
+            <div>
+              <label for="heating">Heating</label>
+              <select id="heating">
+                <option value="">Choose</option>
+                <option value="gas">Gas boiler</option>
+                <option value="electric">Electric heaters</option>
+                <option value="heat_pump">Heat pump</option>
+              </select>
+            </div>
+            <div>
+              <label for="band">Energy rating</label>
+              <select id="band">
+                <option value="">Choose</option>
+                <option>A</option><option>B</option><option>C</option><option>D</option>
+                <option>E</option><option>F</option><option>G</option>
+              </select>
+              <p class="hint">It is on your <a href="https://www.gov.uk/find-energy-certificate">energy certificate</a>.</p>
+            </div>
+            <div>
+              <label for="area">Floor area in m²</label>
+              <input id="area" type="number" min="11" max="1000" inputmode="decimal">
+            </div>
+            <div>
+              <label for="value">Home value <span class="hint">(optional)</span></label>
+              <div class="money"><input id="value" type="number" min="1" inputmode="numeric"></div>
+            </div>
+          </div>
 
-          <label for="area">Floor area in m²</label>
-          <input id="area" type="number" min="11" max="1000" inputmode="decimal">
-
-          <label for="heating">Heating</label>
-          <select id="heating">
-            <option value="">Choose</option>
-            <option value="gas">Gas boiler</option>
-            <option value="electric">Electric heaters</option>
-            <option value="heat_pump">Heat pump</option>
-          </select>
-
-          <fieldset class="done">
+          <fieldset id="done">
             <legend>Already there</legend>
-            <label><input type="checkbox" value="insulation"> Thick loft insulation</label>
-            <label><input type="checkbox" value="cladding"> Cavity or insulated walls</label>
-            <label><input type="checkbox" value="windows"> Double glazing</label>
-            <label><input type="checkbox" value="solar"> Solar panels</label>
+            <div class="checks">
+              <label><input type="checkbox" value="insulation"> Thick loft insulation</label>
+              <label><input type="checkbox" value="cladding"> Cavity or insulated walls</label>
+              <label><input type="checkbox" value="windows"> Double glazing</label>
+              <label><input type="checkbox" value="solar"> Solar panels</label>
+            </div>
           </fieldset>
-
-          <label for="value">Home value <span class="hint">(optional)</span></label>
-          <div class="money"><input id="value" type="number" min="1" inputmode="numeric"></div>
         </div>
 
-        <label for="budget">Budget</label>
-        <div class="money"><input id="budget" type="number" min="0" max="1000000" step="500" value="15000" inputmode="numeric"></div>
+        <div class="form-row">
+          <div>
+            <label for="budget">Budget</label>
+            <div class="money"><input id="budget" type="number" min="0" max="1000000" step="500" value="15000" inputmode="numeric"></div>
+          </div>
+          <div>
+            <label for="goal">Aim</label>
+            <select id="goal">
+              <option value="money">Save the most money</option>
+              <option value="carbon">Cut the most carbon</option>
+              <option value="band_c">Reach rating C for the least</option>
+            </select>
+          </div>
+        </div>
 
-        <label for="goal">Aim</label>
-        <select id="goal">
-          <option value="money">Save the most money</option>
-          <option value="carbon">Cut the most carbon</option>
-          <option value="band_c">Reach rating C for the least</option>
-        </select>
+        <fieldset>
+          <legend>Desired improvements</legend>
+          <p class="hint">Leave these empty and we will suggest the best set for your budget.</p>
+          <div id="wanted" class="tiles"></div>
+        </fieldset>
 
-        <button type="submit" id="submit" hidden>Show my upgrades</button>
         <p id="form-error" class="error" role="alert"></p>
+        <button type="submit" id="submit" class="wide">Analyse property</button>
       </form>
     </section>
 
-    <section class="report" id="report" aria-busy="true">
-      <p class="hint">Working it out…</p>
+    <section id="overviewSection" class="card" hidden>
+      <h1>Analysis results</h1>
+      <p class="hint" id="which"></p>
+      <div class="top">
+        <figure>
+          <svg id="house" viewBox="222 18 576 534" role="group" aria-label="Drawing of the home. Each part is an upgrade you can add or remove."></svg>
+          <figcaption id="caption" class="hint"></figcaption>
+        </figure>
+        <div>
+          <div class="summary" id="summary" aria-live="polite"></div>
+          <div class="stats" id="stats"></div>
+        </div>
+      </div>
+      <h2>Compare the upgrades</h2>
+      <div id="compare"></div>
     </section>
+
+    <section id="improvementsSection" class="card" hidden></section>
+    <section id="ratingSection" class="card" hidden></section>
+    <section id="streetSection" class="card" hidden>
+      <h1>Local area</h1>
+      <form id="street" novalidate>
+        <label for="street-postcode">Postcode</label>
+        <div class="joined">
+          <input id="street-postcode" autocomplete="postal-code" maxlength="8">
+          <button type="submit">Check</button>
+        </div>
+        <p class="hint">Finds conservation areas and recent sale prices.</p>
+        <div id="street-result" role="status"></div>
+      </form>
+    </section>
+    <section id="sourcesSection" class="card" hidden></section>
   </main>
 
   <noscript><p class="error">GreenBrick needs JavaScript to run the calculator.</p></noscript>
