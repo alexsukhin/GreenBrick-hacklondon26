@@ -1,509 +1,316 @@
-const API_BASE_URL = 'http://localhost:8000';
+const $ = (id) => document.getElementById(id);
+const form = $('form');
+const report = $('report');
 
-let MAPBOX_TOKEN = "";
-let mapInstances = {};
+const state = { samples: [], chosen: null, certificate: null };
+let latest = 0;
 
-// Load Mapbox token from backend
-async function loadConfig() {
+// Text always goes in as text, never as HTML, so nothing from an outside service can run.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value == null) continue;
+    if (key === 'class') node.className = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (key in node) node[key] = value;
+    else node.setAttribute(key, value);
+  }
+  node.append(...children.flat().filter((child) => child != null));
+  return node;
+}
+
+async function api(path, body) {
+  let response;
+  try {
+    response = await fetch(path, body && {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('Could not reach GreenBrick. Check your connection and try again.');
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(typeof data.detail === 'string' ? data.detail : 'Something in the form is not right. Check it and try again.');
+  }
+  return data;
+}
+
+// Numbers
+
+function pounds(amount, step) {
+  const rounded = Math.round(amount / step) * step;
+  return `${rounded < 0 ? '−' : ''}£${Math.abs(rounded).toLocaleString('en-GB')}`;
+}
+
+function range([low, , high], step) {
+  const [from, to] = [pounds(low, step), pounds(high, step)];
+  return from === to ? null : el('span', { class: 'range' }, `${from} to ${to}`);
+}
+
+const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+const day = (iso) => new Date(`${iso}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+// Report
+
+const NOTHING = {
+  money: 'Nothing within this budget pays for itself in 20 years.',
+  carbon: 'Nothing within this budget cuts carbon.',
+  band_c: 'Nothing within this budget reaches rating C.',
+};
+
+function recommendation(data) {
+  if (data.nothing_fits) return [NOTHING[data.goal]];
+  const names = list(data.rows.filter((row) => row.chosen).map((row) => row.name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())));
+  if (!names) return ['Tick an upgrade to see what it does.'];
+
+  const { cost, bill_saving: [low, middle, high], payback_years: payback } = data.totals;
+  const title = data.is_best ? `Start with ${names}.` : `Your choice: ${names}.`;
+  const bills = Math.abs(middle) < 25 ? 'leaves bills about the same'
+    : `${middle > 0 ? 'cuts' : 'adds'} about ${pounds(Math.abs(middle), 10)} a year ${middle > 0 ? 'from' : 'to'} bills`;
+  const back = payback && payback <= data.years ? `, so it pays for itself in about ${Math.round(payback)} years` : '';
+  const spread = high - low < 20 ? '' : ` The saving could be anywhere from ${pounds(low, 10)} to ${pounds(high, 10)} a year.`;
+  const over = data.over_budget ? ' This is over your budget.' : '';
+  return [title, `It costs about ${pounds(cost[1], 50)} and ${bills}${back}.${spread}${over}`];
+}
+
+function upgradeRow(row) {
+  if (row.done) {
+    return el('tr', { class: 'off' },
+      el('th', { scope: 'row' }, el('span', { class: 'title' }, row.name)),
+      el('td', { colSpan: 3 }, row.done));
+  }
+  return el('tr', { class: row.chosen ? 'picked' : '' },
+    el('th', { scope: 'row' }, el('label', {},
+      el('input', { type: 'checkbox', value: row.key, checked: row.chosen, onchange: choose }),
+      el('span', { class: 'title' }, row.name),
+      el('span', { class: 'hint' }, row.note))),
+    el('td', { 'data-label': 'Cost' }, pounds(row.cost[1], 50), range(row.cost, 50)),
+    el('td', { 'data-label': 'Yearly saving' }, pounds(row.bill_saving_mid, 10), range(row.bill_saving, 10)),
+    el('td', { 'data-label': 'After 20 years' }, pounds(row.net, 100)));
+}
+
+const COLOURS = { A: '#00a06b', B: '#19b459', C: '#8dce46', D: '#ffd500', E: '#fcaa65', F: '#ef8023', G: '#f0705f' };
+
+function ratingScale({ now, after, after_low: low, after_high: high }) {
+  const bands = [...'GFEDCBA'].map((band) => {
+    const letter = el('b', {}, band);
+    letter.style.background = COLOURS[band];
+    return el('li', {}, letter, band === now ? 'Now' : band === after ? 'After' : '');
+  });
+  return el('div', {},
+    el('h3', {}, now === after ? `Rating stays at ${now}` : `Rating goes from ${now} to ${after}`),
+    el('ul', { class: 'scale' }, bands),
+    el('p', { class: 'hint' }, `Estimated with the official formula. ${low === high ? '' : `It could land anywhere from ${low} to ${high}.`}`));
+}
+
+function otherFacts(data) {
+  const carbon = Math.round(data.totals.carbon_saving[1] / 10) * 10;
+  const value = data.value_change;
+  return el('div', {},
+    el('h3', {}, 'Carbon and home value'),
+    el('p', {}, carbon > 0 ? `About ${carbon.toLocaleString('en-GB')} kg less carbon dioxide a year.` : 'No cut in carbon.'),
+    value == null ? null : el('p', {}, value > 0
+      ? `Homes with the new rating sell for about ${pounds(value, 100)} more on average. This is not counted above.`
+      : 'The new rating is unlikely to change what the home sells for.'));
+}
+
+function method({ method: notes, rows, prices }) {
+  const item = (name, text, url, kind) => el('li', {}, url ? el('a', { href: url }, name) : name, `: ${text}`,
+    kind === 'assumption' ? el('span', { class: 'hint' }, ' Our estimate.') : null);
+  return el('section', { class: 'method', id: 'method' },
+    el('h3', {}, 'Where the numbers come from'),
+    el('ul', {},
+      notes.map((note) => item(note.name, note.text, note.url, note.kind)),
+      rows.map((row) => item(`${row.name} cost`, `${row.source}.`, row.source_url, row.cost_kind))),
+    el('p', { class: 'hint' }, `Electricity is ${(prices.electricity * 100).toFixed(2)}p and gas ${(prices.gas * 100).toFixed(2)}p per kWh, the cap from ${day(prices.from)} to ${day(prices.to)}. `
+      + 'We assume they stay the same for 20 years. This is a guide, not a survey or financial advice.'),
+    prices.out_of_date ? el('p', { class: 'error' }, 'The energy prices here are out of date.') : null);
+}
+
+function show(data) {
+  const [title, detail] = recommendation(data);
+  const { totals } = data;
+  const focused = report.contains(document.activeElement) ? document.activeElement.value : null;
+  const heading = (text) => el('th', { scope: 'col' }, text);
+  const parts = [
+    el('h2', { 'aria-live': 'polite' }, title),
+    detail && el('p', { class: 'lead' }, detail),
+    !data.is_best && !data.nothing_fits
+      && el('button', { type: 'button', class: 'link', onclick: () => { state.chosen = null; update(); } }, 'Go back to our suggestion'),
+    el('table', {},
+      el('thead', {}, el('tr', {}, ['Upgrade', 'Cost', 'Yearly saving', 'After 20 years'].map(heading))),
+      el('tbody', {}, data.rows.map(upgradeRow)),
+      totals.cost[1] ? el('tfoot', {}, el('tr', {},
+        el('th', { scope: 'row' }, 'Ticked upgrades together'),
+        el('td', { 'data-label': 'Cost' }, pounds(totals.cost[1], 50)),
+        el('td', { 'data-label': 'Yearly saving' }, pounds(totals.bill_saving[1], 10)),
+        el('td', { 'data-label': 'After 20 years' }, pounds(totals.net_mid, 100)))) : null),
+    el('p', { class: 'hint' }, '“After 20 years” is the savings minus the cost, upkeep and replacements. All figures are estimates.'),
+    el('div', { class: 'facts' }, ratingScale(data.rating), otherFacts(data)),
+    street,
+    method(data),
+  ];
+  report.replaceChildren(...parts.filter(Boolean));
+  if (focused) report.querySelector(`tbody input[value="${CSS.escape(focused)}"]`)?.focus();
+}
+
+// Street check. Built once, so its answer stays put when the report changes.
+
+const street = (() => {
+  const input = el('input', { id: 'street-postcode', autocomplete: 'postal-code', maxLength: 8 });
+  const result = el('div', { role: 'status' });
+
+  async function check(event) {
+    event.preventDefault();
+    result.replaceChildren(el('p', { class: 'hint' }, 'Checking…'));
     try {
-        const res = await fetch(`${API_BASE_URL}/api/config`);
-        const data = await res.json();
-        MAPBOX_TOKEN = data.mapboxToken;
-    } catch (err) {
-        console.error("Failed to load Mapbox token:", err);
+      const around = await api(`/api/area?postcode=${encodeURIComponent(input.value)}`);
+      const { conservation_area: area, sales, planning } = around;
+      const lines = [
+        !area ? 'Could not check for a conservation area.'
+          : area.inside ? `This is in a conservation area${area.name ? ` (${area.name})` : ''}. Ask the council before changing walls, windows or the roof.`
+            : 'No conservation area found here. Some councils have not published theirs, so check with yours.',
+        !sales ? 'Could not check recent sales.'
+          : sales.count ? `The last ${sales.count} sales, ${sales.oldest} to ${sales.newest}, had a middle price of ${pounds(sales.median, 1000)}.`
+            : 'No sales on record here.',
+      ];
+      if (around.planning_on) {
+        lines.push(planning?.length ? `Approved nearby: ${planning.map((p) => p.proposal).join('; ')}`
+          : planning ? 'No similar planning approvals found nearby.' : 'Could not check planning approvals.');
+      }
+      result.replaceChildren(...lines.map((line) => el('p', {}, line)));
+    } catch (error) {
+      result.replaceChildren(el('p', { class: 'error' }, error.message));
     }
+  }
+
+  return el('form', { class: 'street', onsubmit: check },
+    el('h3', {}, 'Check a street'),
+    el('p', { class: 'hint' }, 'Looks up conservation areas and recent sale prices.'),
+    el('label', { htmlFor: 'street-postcode' }, 'Postcode'),
+    el('div', { class: 'joined' }, input, el('button', { type: 'submit' }, 'Check')),
+    result);
+})();
+
+// Form
+
+const isOwn = () => form.elements.home.value === 'own';
+
+function ownHome() {
+  const fields = { band: $('band'), area: $('area'), heating: $('heating') };
+  const area = Number(fields.area.value);
+  const problems = {
+    band: !fields.band.value && 'Choose an energy rating.',
+    area: !(area > 10 && area <= 1000) && 'Enter a floor area between 11 and 1,000 m².',
+    heating: !fields.heating.value && 'Choose a type of heating.',
+  };
+  for (const [key, message] of Object.entries(problems)) fields[key].setAttribute('aria-invalid', Boolean(message));
+  const first = Object.keys(problems).find((key) => problems[key]);
+  if (first) {
+    fields[first].focus();
+    throw new Error(problems[first]);
+  }
+
+  const done = Object.fromEntries([...document.querySelectorAll('.done input:checked')].map((box) => [box.value, 'Already there']));
+  if (fields.heating.value === 'heat_pump') done.heat_pump = 'Already there';
+  const value = Number($('value').value) || null;
+  const found = state.certificate;
+  // Keep the certificate's detail only while its main facts are unchanged.
+  if (found && found.band === fields.band.value && found.floor_area === area && found.heating === fields.heating.value) {
+    return { ...found, value, already_done: { ...done, ...found.already_done } };
+  }
+  return { band: fields.band.value, floor_area: area, heating: fields.heating.value, already_done: done, value };
 }
-loadConfig();
 
-// Form elements
-const form = document.getElementById('analysisForm');
-const loadingState = document.getElementById('loadingState');
-const errorState = document.getElementById('errorState');
-const submitBtn = document.getElementById('submitBtn');
-const resultsContainer = document.getElementById('resultsContainer');
-
-// Normalize EPC band safely
-function normalizeEpcBand(band) {
-    if (!band) return "D";
-    return band.toUpperCase().trim();
-}
-// Navigation Logic
-const navButtons = document.querySelectorAll('.nav-btn');
-const contentSections = document.querySelectorAll('.content-section');
-
-function switchTab(targetId) {
-    // Hide all sections and remove active classes from buttons
-    contentSections.forEach(section => section.classList.remove('active'));
-    navButtons.forEach(btn => btn.classList.remove('active'));
-
-    // Show target section and highlight corresponding button
-    document.getElementById(targetId).classList.add('active');
-    const activeBtn = document.querySelector(`.nav-btn[data-target="${targetId}"]`);
-    if(activeBtn) activeBtn.classList.add('active');
-
-    // VERY IMPORTANT: Mapbox requires a resize event if it was rendered while hidden
-    if (targetId === 'mapSection') {
-        Object.values(mapInstances).forEach(map => {
-            setTimeout(() => map.resize(), 50);
-        });
-    }
+function choose() {
+  state.chosen = [...report.querySelectorAll('tbody input:checked')].map((box) => box.value);
+  update();
 }
 
-navButtons.forEach(btn => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.target));
+async function update() {
+  const turn = ++latest;
+  $('form-error').textContent = '';
+  try {
+    const home = isOwn() ? ownHome() : state.samples.find((sample) => sample.key === form.elements.home.value).home;
+    const budget = Number($('budget').value);
+    if (!(budget >= 0 && budget <= 1_000_000)) throw new Error('Enter a budget between £0 and £1,000,000.');
+    report.setAttribute('aria-busy', 'true');
+    const data = await api('/api/report', { home, budget, goal: $('goal').value, chosen: state.chosen });
+    if (turn === latest) show(data);
+    return true;
+  } catch (error) {
+    if (turn === latest) $('form-error').textContent = error.message;
+    return false;
+  } finally {
+    if (turn === latest) report.setAttribute('aria-busy', 'false');
+  }
+}
+
+async function findAddresses() {
+  const status = $('lookup-status');
+  $('address').hidden = $('address-label').hidden = true;
+  status.textContent = 'Looking…';
+  try {
+    const rows = await api(`/api/certificates?postcode=${encodeURIComponent($('postcode').value)}`);
+    status.textContent = rows.length ? '' : 'No certificates at that postcode. Enter your details below.';
+    if (!rows.length) return;
+    $('address').replaceChildren(el('option', { value: '' }, 'Choose your address'),
+      ...rows.map((row) => el('option', { value: row.number }, `${row.address} (${row.band ?? 'no rating'}, ${row.date.slice(0, 4)})`)));
+    $('address').hidden = $('address-label').hidden = false;
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+
+async function useCertificate() {
+  if (!$('address').value) return;
+  try {
+    state.certificate = await api(`/api/certificates/${encodeURIComponent($('address').value)}`);
+    $('band').value = state.certificate.band;
+    $('area').value = state.certificate.floor_area;
+    $('heating').value = state.certificate.heating;
+    $('lookup-status').textContent = 'Filled in from the certificate. Change anything that is out of date.';
+  } catch (error) {
+    $('lookup-status').textContent = error.message;
+  }
+}
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  state.chosen = null;
+  if (await update() && matchMedia('(max-width: 900px)').matches) report.scrollIntoView();
 });
 
-// Map marker color by EPC
-function getEpcColor(band) {
-    const epcColors = {
-        A: '#1a9641',
-        B: '#4daf4a',
-        C: '#a6d96a',
-        D: '#ffffbf',
-        E: '#fdae61',
-        F: '#f46d43',
-        G: '#d73027'
-    };
-    return epcColors[normalizeEpcBand(band)] || '#457b9d';
-}
-
-// Render map targeting the specific map section
-// Render map targeting the specific map section
-function renderMap(containerId, centerLat, centerLng, markers = []) {
-    const mapSection = document.getElementById('mapSection');
-    
-    if (mapInstances[containerId]) mapInstances[containerId].remove();
-
-    // Clean up old instances of this specific map card and its legend
-    const oldCard = document.getElementById(containerId + "Card");
-    if (oldCard) oldCard.remove();
-    const oldLegend = document.getElementById(containerId + "Legend");
-    if (oldLegend) oldLegend.remove();
-
-    // 1. Create Map Card
-    const mapCard = document.createElement('div');
-    mapCard.className = 'card';
-    mapCard.id = containerId + "Card";
-    mapCard.innerHTML = `<h2 style="margin-bottom:20px;">Local Planning Examples</h2><div id="${containerId}" style="height:500px;width:100%;border-radius:8px;"></div>`;
-    mapSection.appendChild(mapCard);
-
-    // 2. Create Map Legend Card
-    const legendCard = document.createElement('div');
-    legendCard.className = 'card';
-    legendCard.id = containerId + "Legend";
-    legendCard.style.marginTop = '15px';
-    
-    const epcColors = {
-        A: '#1a9641', B: '#4daf4a', C: '#a6d96a', D: '#ffffbf',
-        E: '#fdae61', F: '#f46d43', G: '#d73027'
-    };
-
-    let legendHTML = `<h4 style="margin-bottom:15px;">Map Key: EPC Ratings</h4><div style="display: flex; flex-wrap: wrap; gap: 15px;">`;
-    Object.entries(epcColors).forEach(([band, color]) => {
-        legendHTML += `
-            <div style="display: flex; align-items: center; gap: 8px;">
-                <div style="width: 12px; height: 12px; border-radius: 50%; background-color: ${color}; border: 1px solid #ccc;"></div>
-                <span style="font-size: 0.85rem; font-weight: 600;">Band ${band}</span>
-            </div>`;
-    });
-    legendHTML += `</div>`;
-    legendCard.innerHTML = legendHTML;
-    mapSection.appendChild(legendCard);
-
-    // 3. Initialize Mapbox
-    mapboxgl.accessToken = MAPBOX_TOKEN;
-    const map = new mapboxgl.Map({
-        container: containerId,
-        style: 'mapbox://styles/mapbox/streets-v12',
-        center: [centerLng, centerLat],
-        zoom: 15
-    });
-
-    map.addControl(new mapboxgl.NavigationControl(), 'top-right');
-
-    markers.forEach(marker => {
-        if (marker.lat != null && marker.lng != null) {
-            const el = document.createElement('div');
-            const size = marker.size || 14;
-            el.style.width = size + 'px';
-            el.style.height = size + 'px';
-            el.style.borderRadius = '50%';
-            el.style.backgroundColor = getEpcColor(marker.epc);
-            el.style.border = '1.5px solid white';
-            el.style.boxShadow = '0 0 6px rgba(0,0,0,0.4)';
-            el.style.cursor = 'pointer';
-
-            const markerInstance = new mapboxgl.Marker(el).setLngLat([marker.lng, marker.lat]);
-
-            if (marker.label) {
-                const popup = new mapboxgl.Popup({ offset: 12 }).setHTML(marker.label);
-                markerInstance.setPopup(popup);
-            }
-
-            markerInstance.addTo(map);
-        }
-    });
-
-    mapInstances[containerId] = map;
-    setTimeout(() => map.resize(), 100);
-}
-// Form submission
-form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-
-    const propertyReference = document.getElementById('propertyReference').value;
-    const budget = parseFloat(document.getElementById('budget').value);
-
-    const improvementCheckboxes = document.querySelectorAll('input[name="improvements"]:checked');
-    const desiredImprovements = Array.from(improvementCheckboxes).map(cb => cb.value.toLowerCase());
-
-    if (desiredImprovements.length === 0) {
-        showError('Please select at least one improvement type');
-        return;
-    }
-
-    const addressQuery = document.getElementById('propertyAddress')?.value || propertyReference;
-
-    const requestData = {
-        address_query: addressQuery,
-        budget: budget,
-        desired_improvements: desiredImprovements
-    };
-
-    await analyzeProperty(requestData);
+form.addEventListener('change', (event) => {
+  if (event.target.name === 'home') {
+    $('own').hidden = $('submit').hidden = !isOwn();
+    $('form-error').textContent = '';
+    // The old report is about another home, so take it away until there is a new one.
+    if (isOwn()) report.replaceChildren(el('p', { class: 'hint' }, 'Fill in your home’s details to see its upgrades.'));
+  }
+  // Examples update straight away. Your own home waits for the button.
+  if (!isOwn()) {
+    state.chosen = null;
+    update();
+  }
 });
 
+$('find').addEventListener('click', findAddresses);
+$('address').addEventListener('change', useCertificate);
 
-async function analyzeProperty(data) {
-    hideGlobalStates();
-    // Hide all main content while loading
-    contentSections.forEach(section => section.classList.remove('active'));
-    loadingState.style.display = 'block';
-    submitBtn.disabled = true;
-    
-    const payload = {
-        address_query: data.address_query, 
-        budget: data.budget,
-        desired_improvements: data.desired_improvements
-    };
-    
-    try {
-        const response = await fetch(`${API_BASE_URL}/api/property/analyze-by-address`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(payload) 
-        });
-
-        if (!response.ok) {
-            const error = await response.json();
-            throw new Error(typeof error.detail === 'object' ? JSON.stringify(error.detail) : error.detail);
-        }
-
-        const results = await response.json();
-        displayResults(results);
-        
-        // Show navigation options and switch to Overview
-        document.getElementById('resultsNav').style.display = 'block';
-        switchTab('overviewSection');
-        
-    } catch (error) {
-        console.error('Error:', error);
-        showError(error.message || 'Failed to analyze property.');
-        switchTab('formSection'); // Go back to form if it failed
-    } finally {
-        loadingState.style.display = 'none';
-        submitBtn.disabled = false;
-    }
+try {
+  const start = await api('/api/start');
+  state.samples = start.samples;
+  $('lookup').hidden = !start.certificate_lookup;
+  const option = (key, title, detail, checked) => el('label', { class: 'home' },
+    el('input', { type: 'radio', name: 'home', value: key, checked }), el('span', {}, title), el('span', { class: 'hint' }, detail));
+  $('homes').append(
+    ...start.samples.map((sample, i) => option(sample.key, `Example: ${sample.home.label}`, sample.detail, i === 0)),
+    option('own', 'Your own home', 'You need its rating, size and heating', false));
+  update();
+} catch (error) {
+  report.replaceChildren(el('p', { class: 'error' }, error.message));
+  report.setAttribute('aria-busy', 'false');
 }
-
-// Display results
-// Display results
-function displayResults(data) {
-    hideGlobalStates();
-
-    // Summary
-    const summarySection = document.getElementById('summarySection');
-    summarySection.innerHTML = `<p><strong>Summary:</strong> ${data.summary}</p>`;
-
-    // Stats
-    const statsGrid = document.getElementById('statsGrid');
-    const withinBudget = data.total_cost <= data.budget;
-    const treesEquivalent = Math.round(data.total_co2_savings / 21);
-    
-    statsGrid.innerHTML = `
-        <div class="stat-card" style="border-color: var(--primary-green); background-color: var(--status-high-bg);">
-            <div class="stat-value" style="color: var(--primary-green);">🌱 ${data.total_co2_savings.toLocaleString()} kg</div>
-            <div class="stat-label">Annual CO₂ Reduction</div>
-            <div style="font-size: 0.8rem; margin-top: 8px; color: var(--text-muted);">
-                Equivalent to planting <strong>${treesEquivalent} trees</strong>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-value">£${data.total_cost.toLocaleString()}</div>
-            <div class="stat-label">Green Investment</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-value">£${(Math.round(data.total_value_increase / 100) * 100).toLocaleString()}</div>
-            <div class="stat-label">Green Premium</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-value">${withinBudget ? '✓ Yes' : '✗ No'}</div>
-            <div class="stat-label">Within Budget</div>
-        </div>
-    `;
-
-    // Improvements tabs
-    const improvementsSection = document.getElementById('improvementsSection');
-    improvementsSection.innerHTML = '<h3 style="margin-bottom: 20px;">Improvement Analysis</h3>';
-    
-    const tabsNav = document.createElement('div');
-    tabsNav.className = 'tabs-nav';
-    const tabsContent = document.createElement('div');
-    tabsContent.className = 'tabs-content';
-    
-    data.improvements.forEach((improvement, index) => {
-        const isFirst = index === 0;
-        const prettyName = improvement.improvement_type.replace('_', ' ');
-        
-        const tabBtn = document.createElement('button');
-        tabBtn.className = `tab-btn ${isFirst ? 'active' : ''}`;
-        tabBtn.textContent = prettyName;
-        tabsNav.appendChild(tabBtn);
-        
-        const tabPane = document.createElement('div');
-        tabPane.className = `tab-pane ${isFirst ? 'active' : ''}`;
-
-        const examplesHTML = improvement.examples && improvement.examples.length > 0
-            ? `<div class="examples-section"><h4>Recent Approved Examples:</h4>
-               ${improvement.examples.slice(0,3).map(ex => `
-                 <div class="example-item">
-                   <span class="example-ref">${ex.planning_reference}</span>
-                   ${ex.decision_time_days ? ` - ${ex.decision_time_days} days` : ''}
-                   <br><span style="color:#666;">${ex.proposal.substring(0,100)}${ex.proposal.length>100?'...':''}</span>
-                 </div>`).join('')}</div>`
-            : '<div class="examples-section"><p style="color:#999;">No recent examples found</p></div>';
-
-        const rawFeasibility = improvement.feasibility || "LOW";
-        
-        // Bulletproof way to extract the base rating. If it doesn't say HIGH or MEDIUM, it defaults to LOW.
-        let baseFeasibility = "LOW";
-        if (rawFeasibility.toUpperCase().includes("HIGH")) baseFeasibility = "HIGH";
-        else if (rawFeasibility.toUpperCase().includes("MEDIUM")) baseFeasibility = "MEDIUM";
-        
-        const isConservation = rawFeasibility.includes('Conservation Area');
-        
-        // Create a prominent warning banner if it's in a conservation area
-        const warningHTML = isConservation ? `
-            <div class="conservation-warning">
-                <span style="font-size: 1.2rem;">🏛️</span>
-                <div>
-                    <strong>Conservation Area Constraints Apply</strong><br>
-                    ${rawFeasibility.replace(baseFeasibility + ' - ', '')}
-                </div>
-            </div>
-        ` : '';
-        // ------------------------------------
-
-        tabPane.innerHTML = `
-            <div class="improvement-item">
-                <div class="improvement-header">
-                    <div class="improvement-title">${prettyName}</div>
-                    <div class="feasibility-badge feasibility-${baseFeasibility}">${baseFeasibility} FEASIBILITY</div>
-                </div>
-                
-                ${warningHTML}
-
-                <div class="improvement-details">
-                    <div class="detail-item">
-                        <div class="detail-label">Green Investment</div>
-                        <div class="detail-value">£${improvement.estimated_cost.toLocaleString()}</div>
-                    </div>
-                    <div class="detail-item">
-                        <div class="detail-label">Energy Savings</div>
-                        <div class="detail-value">${improvement.kwh_savings.toLocaleString()} kWh/yr</div>
-                    </div>
-                    <div class="detail-item highlight-box">
-                        <div class="detail-label">Green Premium</div>
-                        <div class="detail-value">£${(Math.round(improvement.green_premium_value / 100) * 100).toLocaleString()}</div>
-                        ${improvement.value_explanation ? `<div class="detail-explanation">${improvement.value_explanation}</div>` : ''}
-                    </div>
-                    <div class="detail-item">
-                        <div class="detail-label">CO₂ Reduction</div>
-                        <div class="detail-value">${improvement.co2_savings_kg.toLocaleString()} kg/yr</div>
-                    </div>
-                </div>
-                ${examplesHTML}
-            </div>
-        `;
-
-        tabsContent.appendChild(tabPane);
-        
-        tabBtn.addEventListener('click', () => {
-            Array.from(tabsNav.children).forEach(btn => btn.classList.remove('active'));
-            Array.from(tabsContent.children).forEach(pane => pane.classList.remove('active'));
-            
-            tabBtn.classList.add('active');
-            tabPane.classList.add('active');
-        });
-    });
-    
-    improvementsSection.appendChild(tabsNav);
-    improvementsSection.appendChild(tabsContent);
-
-    // Map logic remains identical
-    const markers = [{
-        lat: data.location.latitude,
-        lng: data.location.longitude,
-        label: `Current Property: ${data.property_reference}`,
-        epc: data.energy_compliance.current_energy_rating,
-        size: 16
-    }];
-
-    data.improvements.forEach(imp => {
-        imp.examples.forEach(ex => {
-            if(ex.latitude && ex.longitude){
-                markers.push({
-                    lat: ex.latitude,
-                    lng: ex.longitude,
-                    label: `<strong>${ex.planning_reference}</strong><br>${imp.improvement_type}<br>EPC: ${normalizeEpcBand(ex.current_energy_rating) || 'Unknown'}`,
-                    epc: normalizeEpcBand(ex.current_energy_rating),
-                    size: 12,
-                });
-            }
-        });
-    });
-
-    renderMap("propertyMap", data.location.latitude, data.location.longitude, markers);
-
-    // EPC Settings & Logic
-    const EPC_SETTINGS = {
-        colors: {
-            current: '#2b2d42', predicted: '#8d99ae', goal: '#edf2f4',
-            belowGoal: '#fbeaec', belowGoalText: '#7a222b',
-            goalText: '#000', predictedText: '#fff', currentText: '#fff',
-        },
-        epcOrder: ["G","F","E","D","C","B","A"],
-        goalBand: "C",
-        goalTextMuted: "Necessary EPC C by 2030"
-    };
-
-    if (data.energy_compliance) {
-        const compliance = data.energy_compliance;
-        const epcSection = document.getElementById('epcSection');
-        epcSection.innerHTML = '';
-
-        const epcCard = document.createElement('div');
-        epcCard.id = 'epcCard';
-        epcCard.className = 'card epc-card';
-
-        const title = document.createElement('h2');
-        title.textContent = "Energy & Environmental Compliance";
-        epcCard.appendChild(title);
-
-        const mutedText = document.createElement('p');
-        mutedText.className = 'text-muted';
-        mutedText.style.fontSize = '0.95rem';
-        mutedText.style.color = '#5B6B45';
-        mutedText.style.marginBottom = '20px';
-        mutedText.textContent = EPC_SETTINGS.goalTextMuted;
-        epcCard.appendChild(mutedText);
-
-        const epcBar = document.createElement('div');
-        epcBar.className = 'epc-bar-container';
-
-        const currentIndex = EPC_SETTINGS.epcOrder.indexOf(compliance.current_energy_rating);
-        const projectedIndex = EPC_SETTINGS.epcOrder.indexOf(compliance.projected_epc);
-        const goalIndex = EPC_SETTINGS.epcOrder.indexOf(EPC_SETTINGS.goalBand);
-
-        EPC_SETTINGS.epcOrder.forEach((band, i) => {
-            const segment = document.createElement('div');
-            segment.className = 'epc-segment';
-            segment.textContent = band;
-
-            if (i <= currentIndex) {
-                segment.style.backgroundColor = EPC_SETTINGS.colors.current;
-                segment.style.color = EPC_SETTINGS.colors.currentText;
-                segment.title = `${band} (Current)`;
-            } else if (i <= projectedIndex) {
-                segment.style.backgroundColor = EPC_SETTINGS.colors.predicted;
-                segment.style.color = EPC_SETTINGS.colors.predictedText;
-                segment.title = `${band} (Predicted)`;
-            } else if (i <= goalIndex) {
-                segment.style.backgroundColor = EPC_SETTINGS.colors.goal;
-                segment.style.color = EPC_SETTINGS.colors.goalText;
-                segment.title = `${band} (Goal)`;
-            } else {
-                segment.style.backgroundColor = EPC_SETTINGS.colors.belowGoal;
-                segment.style.color = EPC_SETTINGS.colors.belowGoalText;
-                segment.title = band;
-            }
-            epcBar.appendChild(segment);    
-        });
-
-        epcCard.appendChild(epcBar);
-
-        const legend = document.createElement('div');
-        legend.className = 'epc-legend';
-        legend.style.marginTop = '20px';
-
-        const legendItems = [
-            { label: 'Current Rating', color: EPC_SETTINGS.colors.current, textColor: EPC_SETTINGS.colors.currentText },
-            { label: 'Predicted Output', color: EPC_SETTINGS.colors.predicted, textColor: EPC_SETTINGS.colors.predictedText },
-            { label: 'Target Minimum', color: EPC_SETTINGS.colors.belowGoal, textColor: EPC_SETTINGS.colors.goalText }
-        ];
-
-        legendItems.forEach(item => {
-            const span = document.createElement('span');
-            const box = document.createElement('div');
-            box.className = 'box';
-            box.style.backgroundColor = item.color;
-            if(item.textColor) box.style.color = item.textColor;
-            span.appendChild(box);
-            const text = document.createTextNode(item.label);
-            span.appendChild(text);
-            legend.appendChild(span);
-        });
-        
-        // Inject Real Carbon Data if available
-        if (compliance.current_co2_emissions) {
-            const carbonData = document.createElement('div');
-            carbonData.style.marginTop = '25px';
-            carbonData.style.paddingTop = '20px';
-            carbonData.style.borderTop = '1px dashed var(--border-color)';
-            carbonData.innerHTML = `
-                <h4 style="margin-bottom: 12px; font-size: 1rem;">Current Property Footprint (EPC Data)</h4>
-                <div style="display: flex; gap: 20px;">
-                    <div><span style="color: var(--text-muted); font-size: 0.85rem;">Current Emissions:</span> <br><strong>${compliance.current_co2_emissions} tonnes/yr</strong></div>
-                    <div><span style="color: var(--text-muted); font-size: 0.85rem;">Potential Emissions:</span> <br><strong>${compliance.potential_co2_emissions} tonnes/yr</strong></div>
-                    ${compliance.current_energy_consumption ? `<div><span style="color: var(--text-muted); font-size: 0.85rem;">Energy Consumption:</span> <br><strong>${compliance.current_energy_consumption} kWh/m²/yr</strong></div>` : ''}
-                </div>
-            `;
-            epcCard.appendChild(carbonData);
-        }
-
-        epcCard.appendChild(legend);
-        epcSection.appendChild(epcCard);
-    }
-}
-function showError(message) {
-    hideGlobalStates();
-    errorState.style.display = 'block';
-    document.querySelector('.error-message').textContent = message;
-}
-
-function hideGlobalStates() {
-    loadingState.style.display = 'none';
-    errorState.style.display = 'none';
-}
-
-async function checkHealth() {
-    try {
-        const response = await fetch(`${API_BASE_URL}/health`);
-        if (!response.ok) console.warn('API health check failed');
-    } catch (error) {
-        console.warn('Could not connect to API:', error);
-    }
-}
-checkHealth();

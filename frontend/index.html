@@ -1,139 +1,94 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Proptech ROI Analysis</title>
-    
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Lora:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
-    
-    <link href="https://api.mapbox.com/mapbox-gl-js/v3.18.1/mapbox-gl.css" rel="stylesheet">
-    <script src="https://api.mapbox.com/mapbox-gl-js/v3.18.1/mapbox-gl.js"></script>
-    
-    <link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GreenBrick: which home upgrades pay back?</title>
+  <meta name="description" content="Compares eight home energy upgrades by cost, yearly saving and energy rating.">
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="app-layout">
-        <aside class="sidebar">
-            <header class="sidebar-header">
-                <h1 style="font-size: 2rem; line-height: 1.2; font-weight: 900">GreenBrick</h1>
-                <p style="margin-top: 6px;">Green premium analytics & retrofit ROI.</p>
-            </header>
-            
-            <nav id="sidebarNav" class="sidebar-nav">
-                <button class="nav-btn active" data-target="formSection"><b>New Analysis</b></button>
-                <div id="resultsNav" style="display: none;">
-                    <div class="nav-divider">Results</div>
-                    <button class="nav-btn" data-target="overviewSection">Overview</button>
-                    <button class="nav-btn" data-target="improvementsSectionWrapper">Improvements</button>
-                    <button class="nav-btn" data-target="mapSection">Location Map</button>
-                    <button class="nav-btn" data-target="epcSection">EPC Compliance</button>
-                </div>
-            </nav>
-        </aside>
+  <header>
+    <a class="name" href="/">GreenBrick</a>
+    <a href="#method">Where the numbers come from</a>
+  </header>
 
-        <main class="main-content">
-            
-            <div id="loadingState" class="loading-state" style="display: none;">
-                <div class="spinner"></div>
-                <p>Analyzing property...</p>
+  <main>
+    <section>
+      <h1>Which home upgrades pay back?</h1>
+
+      <form id="form" novalidate>
+        <fieldset>
+          <legend>Home</legend>
+          <div id="homes"></div>
+        </fieldset>
+
+        <div id="own" hidden>
+          <div id="lookup" hidden>
+            <label for="postcode">Postcode</label>
+            <div class="joined">
+              <input id="postcode" autocomplete="postal-code" maxlength="8">
+              <button type="button" id="find">Find address</button>
             </div>
+            <label for="address" id="address-label" hidden>Address</label>
+            <select id="address" hidden></select>
+            <p class="hint" id="lookup-status" role="status"></p>
+          </div>
 
-            <div id="errorState" class="error-state" style="display: none;">
-                <div class="error-message"></div>
-            </div>
+          <label for="band">Energy rating</label>
+          <select id="band">
+            <option value="">Choose</option>
+            <option>A</option><option>B</option><option>C</option><option>D</option>
+            <option>E</option><option>F</option><option>G</option>
+          </select>
+          <p class="hint">It is on your <a href="https://www.gov.uk/find-energy-certificate">energy certificate</a>.</p>
 
-            <section id="formSection" class="content-section active">
-                <div class="card">
-                    <h2>Property Analysis</h2>
-                    <form id="analysisForm">
-                        <div class="form-group">
-                            <label for="propertyReference">Address</label>
-                            <input type="text" id="propertyReference" placeholder="e.g., N11 1JH" required>
-                        </div>
+          <label for="area">Floor area in m²</label>
+          <input id="area" type="number" min="11" max="1000" inputmode="decimal">
 
-                        <div class="form-group">
-                            <label for="budget">Budget (£)</label>
-                            <input type="number" id="budget" placeholder="e.g., 15000" required min="0">
-                        </div>
+          <label for="heating">Heating</label>
+          <select id="heating">
+            <option value="">Choose</option>
+            <option value="gas">Gas boiler</option>
+            <option value="electric">Electric heaters</option>
+            <option value="heat_pump">Heat pump</option>
+          </select>
 
-                        <div class="form-group">
-                            <label>Desired Improvements</label>
-                            <div class="checkbox-group">
+          <fieldset class="done">
+            <legend>Already there</legend>
+            <label><input type="checkbox" value="insulation"> Thick loft insulation</label>
+            <label><input type="checkbox" value="cladding"> Cavity or insulated walls</label>
+            <label><input type="checkbox" value="windows"> Double glazing</label>
+            <label><input type="checkbox" value="solar"> Solar panels</label>
+          </fieldset>
 
-                                <label class="checkbox-label">
-                                    <input type="checkbox" name="improvements" value="solar">
-                                    <span>Solar Panels</span>
-                                </label>
+          <label for="value">Home value <span class="hint">(optional)</span></label>
+          <div class="money"><input id="value" type="number" min="1" inputmode="numeric"></div>
+        </div>
 
-                                <label class="checkbox-label">
-                                    <input type="checkbox" name="improvements" value="battery">
-                                    <span>Battery Storage</span>
-                                </label>
+        <label for="budget">Budget</label>
+        <div class="money"><input id="budget" type="number" min="0" max="1000000" step="500" value="15000" inputmode="numeric"></div>
 
-                                <label class="checkbox-label">
-                                    <input type="checkbox" name="improvements" value="insulation">
-                                    <span>Insulation</span>
-                                </label>
+        <label for="goal">Aim</label>
+        <select id="goal">
+          <option value="money">Save the most money</option>
+          <option value="carbon">Cut the most carbon</option>
+          <option value="band_c">Reach rating C for the least</option>
+        </select>
 
-                                <label class="checkbox-label">
-                                    <input type="checkbox" name="improvements" value="windows">
-                                    <span>Windows</span>
-                                </label>
+        <button type="submit" id="submit" hidden>Show my upgrades</button>
+        <p id="form-error" class="error" role="alert"></p>
+      </form>
+    </section>
 
-                                <label class="checkbox-label">
-                                    <input type="checkbox" name="improvements" value="heat_pump">
-                                    <span>Heat Pump</span>
-                                </label>
+    <section class="report" id="report" aria-busy="true">
+      <p class="hint">Working it out…</p>
+    </section>
+  </main>
 
-                                <label class="checkbox-label">
-                                    <input type="checkbox" name="improvements" value="loft_conversion">
-                                    <span>Loft Conversion</span>
-                                </label>
-
-                                <label class="checkbox-label">
-                                    <input type="checkbox" name="improvements" value="cladding">
-                                    <span>External Cladding</span>
-                                </label>
-
-                                <label class="checkbox-label">
-                                    <input type="checkbox" name="improvements" value="ev_charger">
-                                    <span>EV Charger</span>
-                                </label>
-
-                            </div>
-                        </div>
-
-                        <button type="submit" class="btn-primary" id="submitBtn">
-                            Analyze Property
-                        </button>
-                    </form>
-                </div>
-            </section>
-
-            <section id="overviewSection" class="content-section">
-                <div class="card">
-                    <h2>Analysis Results</h2>
-                    <div class="summary-section" id="summarySection"></div>
-                    <div class="stats-grid" id="statsGrid"></div>
-                </div>
-            </section>
-
-            <section id="improvementsSectionWrapper" class="content-section">
-                <div class="card" id="improvementsSection"></div>
-            </section>
-
-            <section id="mapSection" class="content-section">
-                </section>
-
-            <section id="epcSection" class="content-section">
-                </section>
-
-        </main>
-    </div>
-
-    <script src="script.js"></script>
+  <noscript><p class="error">GreenBrick needs JavaScript to run the calculator.</p></noscript>
+  <script src="script.js" type="module"></script>
 </body>
 </html>
